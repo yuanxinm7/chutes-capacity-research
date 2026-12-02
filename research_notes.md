@@ -18,3 +18,9 @@ Three accounts, ten minutes. Each has 100 tokens/min except for a two-minute bur
 
 ## Next
 Finish organizing files and first Git commit, then inspect Chutes metadata and partitions before selecting a window or downloading request data.
+
+## Step 1.1 — Hugging Face repository file listing (December 2, 2026)
+- Added and unit-tested `list_dataset_files`, a metadata-only helper that calls Hugging Face's `list_repo_files` endpoint for a dataset repository. It does not download or open dataset files.
+- The live metadata query for `harvardMadsys/chutes_metadata` returned 48 paths: `.gitattributes`, `README.md`, `data/chute_models.parquet`, and 45 trace files named `data/trace/train-00000-of-00045.parquet` through `data/trace/train-00044-of-00045.parquet`.
+- This confirms that the repository exposes one separately named model-metadata Parquet file and 45 separately named trace Parquet files. Filename metadata alone does not establish the files' sizes, schemas, time coverage, rehash-round boundaries, or whether shard order has temporal meaning.
+- No Chutes request data was downloaded or inspected. The next task must inspect available metadata/schema information before choosing a window or requesting any trace-file content.
