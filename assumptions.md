@@ -11,6 +11,7 @@
 | Capacity | Fixed ready-to-serve replicas | Simplifying assumption |
 | Exceedance target | Strictly below 1%; sensitivity 0.1%, 5% | Research choice; 201 of 20,160 minutes maximum |
 | Shift | Independent within weekday/weekend day-block permutations per account | Approved; preserve totals and time-of-day profiles within each group; cross-midnight bursts and trends may change |
+| Calendar / weekday labels | Blocked: released timestamps preserve relative timing but not original dates | Dataset README, verified December 3, 2026. Do not label normalized days as weekdays or weekends without a released mapping. Seven-day-offset swaps are a candidate alternative only; not approved. |
 | Random trials | 100 initially | Check convergence; record seed later |
 | GPU type, GPUs per replica, sustainable throughput | Pending | Match model, workload, hardware and latency target; use InferenceX, NVIDIA or other matching benchmarks |
 | Cost per GPU-hour | Pending | Document provider cost vs rental-price proxy |
