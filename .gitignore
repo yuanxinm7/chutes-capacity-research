@@ -10,4 +10,5 @@ data/processed/
 *.duckdb
 *.duckdb.wal
 outputs/*.json
+recovery/
 reference/
