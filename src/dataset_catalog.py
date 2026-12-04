@@ -341,6 +341,9 @@ def rank_models_by_distinct_accounts(
     window_end: datetime,
     rehash_round: int,
     connection: object,
+    *,
+    source_window_start: datetime | None = None,
+    source_window_end: datetime | None = None,
 ) -> ModelRankingResult:
     """Rank valid model IDs by exact distinct valid accounts across all shards.
 
@@ -348,11 +351,19 @@ def rank_models_by_distinct_accounts(
     ``rehash_round``. A valid identifier is non-null and non-blank after
     trimming whitespace; nonempty identifiers are otherwise preserved exactly.
     Duplicate model-metadata keys are reported and deliberately not joined.
+    Optional source-window bounds are additional half-open restrictions contained
+    within the analysis window, useful for a metadata-defined diagnostic subset.
     """
     if not shard_paths:
         raise ValueError("at least one shard path is required")
     if window_start >= window_end:
         raise ValueError("window_start must be earlier than window_end")
+    source_window_start = source_window_start or window_start
+    source_window_end = source_window_end or window_end
+    if source_window_start >= source_window_end:
+        raise ValueError("source_window_start must be earlier than source_window_end")
+    if source_window_start < window_start or source_window_end > window_end:
+        raise ValueError("source window must be contained within the analysis window")
 
     def sql_path_list(paths: Sequence[str]) -> str:
         return "[" + ", ".join("'" + path.replace("'", "''") + "'" for path in paths) + "]"
@@ -367,6 +378,8 @@ def rank_models_by_distinct_accounts(
             SELECT chute_id, user_id
             FROM read_parquet({shard_list})
             WHERE started_at >= ?
+              AND started_at < ?
+              AND started_at >= ?
               AND started_at < ?
               AND rehash_round = ?
         ),
@@ -424,10 +437,6 @@ def rank_models_by_distinct_accounts(
         LEFT JOIN metadata_key_counts USING (chute_id)
         LEFT JOIN unique_metadata USING (chute_id)
         """
-    raw_rows = connection.execute(
-        ranking_query, [window_start, window_end, rehash_round]
-    ).fetchall()
-
     duplicate_rows = connection.execute(
         f"""
         SELECT chute_id, count(*) AS row_count
@@ -441,6 +450,16 @@ def rank_models_by_distinct_accounts(
     null_metadata_key_rows = connection.execute(
         f"SELECT count(*) FROM read_parquet({metadata_path}) WHERE chute_id IS NULL"
     ).fetchone()[0]
+    raw_rows = connection.execute(
+        ranking_query,
+        [
+            window_start,
+            window_end,
+            source_window_start,
+            source_window_end,
+            rehash_round,
+        ],
+    ).fetchall()
 
     total_requests = sum(row[1] for row in raw_rows)
     null_chute_id_requests = sum(row[1] for row in raw_rows if row[0] is None)

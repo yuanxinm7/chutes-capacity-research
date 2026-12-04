@@ -16,6 +16,8 @@
 | Ranking tie-break | Distinct valid accounts descending, then valid-account request count descending, then `chute_id` ascending | Deterministic reporting rule; not a model-eligibility or synchronization criterion. |
 | Model metadata join | Join only unique non-null `chute_id` metadata keys; report duplicates, null metadata keys, and unmatched trace IDs instead of multiplying or dropping ranking rows | Local Step 1.4 synthetic test, December 4, 2026. |
 | Remote preliminary-read budget | Proposed only: 5 MiB of actual HTTP response-body bytes for shard 1 row group 95's four projected column chunks plus footer; requires an allowlisted range reader before execution | Footer metadata, December 4, 2026. DuckDB filtering/logging does not itself enforce this cap. |
+| DuckDB remote diagnostic | Completed once for the pilot-overlapping portion of shard 1 row group 95 with extra metadata-derived timestamp bounds; it is a diagnostic subset, not a change to the candidate 14-day pilot window | HTTP log, December 4, 2026. Full pilot bounds and `rehash_round = 1` remained predicates. |
+| Remote transfer measurement | The DuckDB diagnostic's 3,108,134-byte range total is a sum of eight response `Content-Length` headers, not independently measured process/socket bytes | HTTP logs, December 4, 2026. The 2,189,167,910-byte `HEAD` header is whole-file metadata, not a body-transfer count. |
 | Random trials | 100 initially | Check convergence; record seed later |
 | GPU type, GPUs per replica, sustainable throughput | Pending | Match model, workload, hardware and latency target; use InferenceX, NVIDIA or other matching benchmarks |
 | Cost per GPU-hour | Pending | Document provider cost vs rental-price proxy |

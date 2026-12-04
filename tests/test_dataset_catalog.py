@@ -359,3 +359,16 @@ def test_rank_models_by_distinct_accounts_reconciles_quality_and_metadata(tmp_pa
     assert result.data_quality.null_chute_id_requests == 1
     assert result.data_quality.blank_chute_id_requests == 1
     assert result.data_quality.reconciles is True
+
+    restricted_result = rank_models_by_distinct_accounts(
+        [str(shard_one_path), str(shard_two_path)],
+        str(metadata_path),
+        window_start,
+        window_end,
+        1,
+        duckdb.connect(),
+        source_window_start=window_start,
+        source_window_end=window_start + timedelta(seconds=5),
+    )
+    assert [row.chute_id for row in restricted_result.rows] == ["model_a", "model_b"]
+    assert restricted_result.data_quality.total_requests == 5
