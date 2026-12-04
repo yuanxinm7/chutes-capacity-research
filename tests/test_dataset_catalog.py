@@ -1,6 +1,7 @@
 """Tests for metadata-only dataset catalog helpers."""
 
 from datetime import datetime, timedelta
+import math
 from pathlib import Path
 import struct
 
@@ -10,6 +11,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from src.dataset_catalog import (
+    aggregate_selected_model_account_minutes,
     RemoteParquetMetadataError,
     RemoteParquetMetadata,
     list_dataset_files,
@@ -372,3 +374,139 @@ def test_rank_models_by_distinct_accounts_reconciles_quality_and_metadata(tmp_pa
     )
     assert [row.chute_id for row in restricted_result.rows] == ["model_a", "model_b"]
     assert restricted_result.data_quality.total_requests == 5
+
+
+def test_aggregate_selected_model_account_minutes_preserves_sparse_tokens_and_audits(
+    tmp_path: Path,
+) -> None:
+    window_start = datetime(1970, 1, 29)
+    window_end = datetime(1970, 1, 30)
+    target_chute = "selected-model"
+    shard_one = pa.table(
+        {
+            "chute_id": [
+                target_chute, target_chute, target_chute, target_chute, target_chute,
+                target_chute, target_chute, target_chute, target_chute, target_chute,
+            ],
+            "user_id": ["account_a", "account_a", "account_a", "account_b", "account_b",
+                        "account_b", "account_c", None, "", "account_a"],
+            "started_at": pa.array(
+                [
+                    window_start + timedelta(seconds=1),
+                    window_start + timedelta(seconds=50),
+                    window_start + timedelta(minutes=1),
+                    window_start + timedelta(seconds=10),
+                    window_start + timedelta(minutes=1, seconds=5),
+                    window_start + timedelta(minutes=1, seconds=40),
+                    window_start + timedelta(minutes=2),
+                    window_start + timedelta(minutes=3),
+                    window_start + timedelta(minutes=3, seconds=1),
+                    window_end,
+                ],
+                type=pa.timestamp("us"),
+            ),
+            "rehash_round": pa.array([1] * 10, type=pa.int32()),
+            "it": pa.array([10.0, 3.0, 0.0, 7.0, 1.5, math.inf, 4.0, 10.0, None, 9.0], type=pa.float32()),
+            "ot": pa.array([2.0, 1.0, 5.0, -1.0, None, 0.0, 0.0, 1.0, 0.0, 9.0], type=pa.float32()),
+            "ct": pa.array([None, 4.0, 0.0, math.nan, 3.0, -2.0, None, 1.0, None, 9.0], type=pa.float32()),
+        }
+    )
+    shard_two = pa.table(
+        {
+            "chute_id": ["other-model", target_chute],
+            "user_id": ["account_a", "account_a"],
+            "started_at": pa.array(
+                [window_start + timedelta(minutes=4), window_start + timedelta(minutes=4)],
+                type=pa.timestamp("us"),
+            ),
+            "rehash_round": pa.array([1, 2], type=pa.int32()),
+            "it": pa.array([100.0, 100.0], type=pa.float32()),
+            "ot": pa.array([100.0, 100.0], type=pa.float32()),
+            "ct": pa.array([100.0, 100.0], type=pa.float32()),
+        }
+    )
+    shard_one_path = tmp_path / "shard-one.parquet"
+    shard_two_path = tmp_path / "shard-two.parquet"
+    output_path = tmp_path / "account-minute.parquet"
+    pq.write_table(shard_one, shard_one_path)
+    pq.write_table(shard_two, shard_two_path)
+
+    result = aggregate_selected_model_account_minutes(
+        [str(shard_one_path), str(shard_two_path)],
+        target_chute,
+        window_start,
+        window_end,
+        1,
+        output_path,
+        duckdb.connect(),
+    )
+
+    assert result.output_path == output_path
+    assert result.data_quality.total_requests == 9
+    assert result.data_quality.valid_account_requests == 7
+    assert result.data_quality.invalid_account_requests == 2
+    assert result.data_quality.distinct_valid_accounts == 3
+    assert result.data_quality.account_minute_rows == 5
+    assert result.data_quality.reconciles is True
+
+    rows = pq.read_table(output_path).to_pylist()
+    by_key = {(row["user_id"], row["minute_start"]): row for row in rows}
+    minute_zero = window_start
+    minute_one = window_start + timedelta(minutes=1)
+    minute_two = window_start + timedelta(minutes=2)
+    assert set(by_key) == {
+        ("account_a", minute_zero), ("account_a", minute_one),
+        ("account_b", minute_zero), ("account_b", minute_one),
+        ("account_c", minute_two),
+    }
+    account_a_zero = by_key[("account_a", minute_zero)]
+    assert account_a_zero["chute_id"] == target_chute
+    assert account_a_zero["rehash_round"] == 1
+    assert account_a_zero["request_count"] == 2
+    assert account_a_zero["it_tokens_sum"] == 13.0
+    assert account_a_zero["ot_tokens_sum"] == 3.0
+    assert account_a_zero["ct_tokens_sum"] == 4.0
+    assert account_a_zero["ct_known_value_requests"] == 1
+    assert account_a_zero["ct_missing_value_requests"] == 1
+    assert by_key[("account_a", minute_one)]["it_tokens_sum"] == 0.0
+    assert by_key[("account_b", minute_zero)]["ot_tokens_sum"] == -1.0
+    assert math.isnan(by_key[("account_b", minute_zero)]["ct_tokens_sum"])
+    account_b_one = by_key[("account_b", minute_one)]
+    assert account_b_one["request_count"] == 2
+    assert math.isinf(account_b_one["it_tokens_sum"])
+    assert account_b_one["ot_tokens_sum"] == 0.0
+    assert account_b_one["ot_known_value_requests"] == 1
+    assert account_b_one["ot_missing_value_requests"] == 1
+    assert account_b_one["ct_tokens_sum"] == 1.0
+    account_c_two = by_key[("account_c", minute_two)]
+    assert account_c_two["ct_tokens_sum"] is None
+    assert account_c_two["ct_known_value_requests"] == 0
+    assert account_c_two["ct_missing_value_requests"] == 1
+
+    input_audit = result.token_audits["it"]
+    assert input_audit.null_values == 1
+    assert input_audit.non_null_values == 8
+    assert input_audit.non_finite_values == 1
+    assert input_audit.non_integer_values == 1
+    assert input_audit.zero_values == 1
+    assert input_audit.maximum_finite_value == 10.0
+    assert input_audit.maximum_finite_user_id == "account_a"
+    assert input_audit.maximum_finite_minute == minute_zero
+    output_audit = result.token_audits["ot"]
+    assert output_audit.negative_values == 1
+    assert output_audit.zero_values == 3
+    cached_audit = result.token_audits["ct"]
+    assert cached_audit.null_values == 3
+    assert cached_audit.non_finite_values == 1
+    assert cached_audit.negative_values == 1
+    assert cached_audit.maximum_finite_value == 4.0
+    assert cached_audit.maximum_finite_user_id == "account_a"
+    assert cached_audit.maximum_finite_minute == minute_zero
+
+    assert result.token_conservation["it"].meaningful is False
+    assert result.token_conservation["it"].difference is None
+    assert result.token_conservation["ct"].meaningful is False
+    assert result.token_conservation["ot"].meaningful is True
+    assert result.token_conservation["ot"].difference == pytest.approx(0.0)
+    assert result.token_conservation["ot"].tolerance == pytest.approx(1e-9)
+    assert result.token_conservation["ot"].excluded_invalid_account_sum == 1.0

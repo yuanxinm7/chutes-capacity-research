@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+from pathlib import Path
 import struct
 from typing import Callable, Protocol, Sequence
 from urllib.request import Request, urlopen
@@ -131,6 +132,64 @@ class ModelRankingResult:
     data_quality: RankingDataQuality
     duplicate_metadata_keys: tuple[DuplicateMetadataKey, ...]
     null_metadata_key_rows: int
+
+
+@dataclass(frozen=True)
+class TokenValueAudit:
+    """Quality counts and one descriptive extreme for a recorded token field.
+
+    The anomaly counts are independent: a finite negative fractional value, for
+    example, is counted as both negative and non-integer. ``valid_values`` is
+    the non-null, finite, non-negative, integer-valued subset.
+    """
+
+    null_values: int
+    non_null_values: int
+    valid_values: int
+    negative_values: int
+    non_finite_values: int
+    non_integer_values: int
+    zero_values: int
+    maximum_finite_value: float | None
+    maximum_finite_user_id: str | None
+    maximum_finite_minute: datetime | None
+
+
+@dataclass(frozen=True)
+class TokenConservation:
+    """Comparison of one field before and after valid-account aggregation."""
+
+    source_valid_account_sum: float | None
+    aggregate_sum: float | None
+    excluded_invalid_account_sum: float | None
+    meaningful: bool
+    difference: float | None
+    tolerance: float | None
+
+
+@dataclass(frozen=True)
+class AccountMinuteDataQuality:
+    """Request/account reconciliation for a selected model and time interval."""
+
+    total_requests: int
+    valid_account_requests: int
+    invalid_account_requests: int
+    distinct_valid_accounts: int
+    account_minute_rows: int
+
+    @property
+    def reconciles(self) -> bool:
+        return self.total_requests == self.valid_account_requests + self.invalid_account_requests
+
+
+@dataclass(frozen=True)
+class AccountMinuteAggregationResult:
+    """Audit and reconciliation results for a sparse account-minute artifact."""
+
+    output_path: Path
+    data_quality: AccountMinuteDataQuality
+    token_audits: dict[str, TokenValueAudit]
+    token_conservation: dict[str, TokenConservation]
 
 
 UrlOpen = Callable[[Request], object]
@@ -511,4 +570,218 @@ def rank_models_by_distinct_accounts(
             for chute_id, row_count in duplicate_rows
         ),
         null_metadata_key_rows=int(null_metadata_key_rows),
+    )
+
+
+def aggregate_selected_model_account_minutes(
+    shard_paths: Sequence[str],
+    chute_id: str,
+    window_start: datetime,
+    window_end: datetime,
+    rehash_round: int,
+    output_path: Path,
+    connection: object,
+) -> AccountMinuteAggregationResult:
+    """Write sparse per-account arrival-minute token aggregates for one model.
+
+    The scan reads only the seven required trace columns and assigns each request
+    to the minute containing ``started_at``. It preserves input, output, and
+    cached tokens independently. Token values are never altered: sums retain
+    recorded finite, non-finite, negative, and fractional values, while explicit
+    counters make their quality visible. A null cached-token sum means that no
+    request in that account-minute had a known cached-token value.
+
+    The result's conservation checks compare the source's valid-account totals
+    with the written account-minute totals in double precision. They are marked
+    not meaningful when a non-finite source value prevents numeric comparison.
+    Invalid-account requests are not representable as account-minute rows, so
+    their token sums are reported separately rather than silently discarded.
+    """
+    if not shard_paths:
+        raise ValueError("at least one shard path is required")
+    if not chute_id or not chute_id.strip():
+        raise ValueError("chute_id must be non-empty")
+    if window_start >= window_end:
+        raise ValueError("window_start must be earlier than window_end")
+
+    def sql_path_list(paths: Sequence[str]) -> str:
+        return "[" + ", ".join("'" + path.replace("'", "''") + "'" for path in paths) + "]"
+
+    def sql_literal(value: str) -> str:
+        return "'" + value.replace("'", "''") + "'"
+
+    shard_list = sql_path_list(shard_paths)
+    output_literal = sql_literal(str(output_path))
+    valid_user = "user_id IS NOT NULL AND length(trim(user_id)) > 0"
+    token_fields = ("it", "ot", "ct")
+
+    connection.execute("DROP TABLE IF EXISTS scoped_model_requests")
+    connection.execute(
+        f"""
+        CREATE TEMP TABLE scoped_model_requests AS
+        SELECT chute_id, user_id, rehash_round, started_at, it, ot, ct
+        FROM read_parquet({shard_list})
+        WHERE chute_id = ?
+          AND started_at >= ?
+          AND started_at < ?
+          AND rehash_round = ?
+        """,
+        [chute_id, window_start, window_end, rehash_round],
+    )
+
+    token_audit_expressions: list[str] = []
+    for field in token_fields:
+        token_audit_expressions.extend(
+            [
+                f"count(*) FILTER (WHERE {field} IS NULL) AS {field}_null_values",
+                f"count(*) FILTER (WHERE {field} IS NOT NULL) AS {field}_non_null_values",
+                (
+                    f"count(*) FILTER (WHERE {field} IS NOT NULL AND isfinite({field}) "
+                    f"AND {field} >= 0 AND {field} = floor({field})) AS {field}_valid_values"
+                ),
+                f"count(*) FILTER (WHERE {field} IS NOT NULL AND {field} < 0) AS {field}_negative_values",
+                (
+                    f"count(*) FILTER (WHERE {field} IS NOT NULL AND NOT isfinite({field})) "
+                    f"AS {field}_non_finite_values"
+                ),
+                (
+                    f"count(*) FILTER (WHERE {field} IS NOT NULL AND isfinite({field}) "
+                    f"AND {field} != floor({field})) AS {field}_non_integer_values"
+                ),
+                (
+                    f"count(*) FILTER (WHERE {field} IS NOT NULL AND isfinite({field}) "
+                    f"AND {field} = 0) AS {field}_zero_values"
+                ),
+                (
+                    f"sum(CAST({field} AS DOUBLE)) FILTER (WHERE {valid_user}) "
+                    f"AS {field}_source_valid_account_sum"
+                ),
+                (
+                    f"sum(CAST({field} AS DOUBLE)) FILTER (WHERE NOT ({valid_user})) "
+                    f"AS {field}_excluded_invalid_account_sum"
+                ),
+                (
+                    f"count(*) FILTER (WHERE {valid_user} AND {field} IS NOT NULL "
+                    f"AND NOT isfinite({field})) AS {field}_valid_account_non_finite_values"
+                ),
+            ]
+        )
+
+    audit_row = connection.execute(
+        f"""
+        SELECT
+            count(*) AS total_requests,
+            count(*) FILTER (WHERE {valid_user}) AS valid_account_requests,
+            count(*) FILTER (WHERE NOT ({valid_user})) AS invalid_account_requests,
+            count(DISTINCT user_id) FILTER (WHERE {valid_user}) AS distinct_valid_accounts,
+            {", ".join(token_audit_expressions)}
+        FROM scoped_model_requests
+        """
+    ).fetchone()
+    columns = [description[0] for description in connection.description]
+    audit_values = dict(zip(columns, audit_row))
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    connection.execute(
+        f"""
+        COPY (
+            SELECT
+                chute_id,
+                user_id,
+                rehash_round,
+                date_trunc('minute', started_at) AS minute_start,
+                count(*) AS request_count,
+                {", ".join(f"sum(CAST({field} AS DOUBLE)) AS {field}_tokens_sum" for field in token_fields)},
+                {", ".join(f"count(*) FILTER (WHERE {field} IS NOT NULL) AS {field}_known_value_requests" for field in token_fields)},
+                {", ".join(f"count(*) FILTER (WHERE {field} IS NULL) AS {field}_missing_value_requests" for field in token_fields)},
+                {", ".join(f"count(*) FILTER (WHERE {field} IS NOT NULL AND {field} < 0) AS {field}_negative_value_requests" for field in token_fields)},
+                {", ".join(f"count(*) FILTER (WHERE {field} IS NOT NULL AND NOT isfinite({field})) AS {field}_non_finite_value_requests" for field in token_fields)},
+                {", ".join(f"count(*) FILTER (WHERE {field} IS NOT NULL AND isfinite({field}) AND {field} != floor({field})) AS {field}_non_integer_value_requests" for field in token_fields)},
+                {", ".join(f"count(*) FILTER (WHERE {field} IS NOT NULL AND isfinite({field}) AND {field} = 0) AS {field}_zero_value_requests" for field in token_fields)}
+            FROM scoped_model_requests
+            WHERE {valid_user}
+            GROUP BY chute_id, user_id, rehash_round, date_trunc('minute', started_at)
+            ORDER BY user_id, minute_start
+        ) TO {output_literal} (FORMAT PARQUET, COMPRESSION ZSTD)
+        """
+    )
+
+    aggregate_row = connection.execute(
+        f"""
+        SELECT
+            count(*) AS account_minute_rows,
+            {", ".join(f"sum({field}_tokens_sum) AS {field}_aggregate_sum" for field in token_fields)}
+        FROM read_parquet({output_literal})
+        """
+    ).fetchone()
+    aggregate_columns = [description[0] for description in connection.description]
+    aggregate_values = dict(zip(aggregate_columns, aggregate_row))
+
+    token_audits: dict[str, TokenValueAudit] = {}
+    token_conservation: dict[str, TokenConservation] = {}
+    for field in token_fields:
+        extreme = connection.execute(
+            f"""
+            SELECT CAST({field} AS DOUBLE), user_id, date_trunc('minute', started_at)
+            FROM scoped_model_requests
+            WHERE {field} IS NOT NULL AND isfinite({field})
+            ORDER BY CAST({field} AS DOUBLE) DESC, date_trunc('minute', started_at), user_id NULLS LAST
+            LIMIT 1
+            """
+        ).fetchone()
+        token_audits[field] = TokenValueAudit(
+            null_values=int(audit_values[f"{field}_null_values"]),
+            non_null_values=int(audit_values[f"{field}_non_null_values"]),
+            valid_values=int(audit_values[f"{field}_valid_values"]),
+            negative_values=int(audit_values[f"{field}_negative_values"]),
+            non_finite_values=int(audit_values[f"{field}_non_finite_values"]),
+            non_integer_values=int(audit_values[f"{field}_non_integer_values"]),
+            zero_values=int(audit_values[f"{field}_zero_values"]),
+            maximum_finite_value=float(extreme[0]) if extreme is not None else None,
+            maximum_finite_user_id=extreme[1] if extreme is not None else None,
+            maximum_finite_minute=extreme[2] if extreme is not None else None,
+        )
+        source_sum = audit_values[f"{field}_source_valid_account_sum"]
+        aggregate_sum = aggregate_values[f"{field}_aggregate_sum"]
+        non_finite_count = int(audit_values[f"{field}_valid_account_non_finite_values"])
+        meaningful = non_finite_count == 0
+        source_float = float(source_sum) if source_sum is not None else None
+        aggregate_float = float(aggregate_sum) if aggregate_sum is not None else None
+        if meaningful and source_float is not None and aggregate_float is not None:
+            difference = aggregate_float - source_float
+            tolerance = max(1e-9, abs(source_float) * 1e-12)
+        elif meaningful and source_float is None and aggregate_float is None:
+            difference = 0.0
+            tolerance = 1e-9
+        else:
+            difference = None
+            tolerance = None
+        token_conservation[field] = TokenConservation(
+            source_valid_account_sum=source_float,
+            aggregate_sum=aggregate_float,
+            excluded_invalid_account_sum=(
+                float(audit_values[f"{field}_excluded_invalid_account_sum"])
+                if audit_values[f"{field}_excluded_invalid_account_sum"] is not None
+                else None
+            ),
+            meaningful=meaningful,
+            difference=difference,
+            tolerance=tolerance,
+        )
+
+    data_quality = AccountMinuteDataQuality(
+        total_requests=int(audit_values["total_requests"]),
+        valid_account_requests=int(audit_values["valid_account_requests"]),
+        invalid_account_requests=int(audit_values["invalid_account_requests"]),
+        distinct_valid_accounts=int(audit_values["distinct_valid_accounts"]),
+        account_minute_rows=int(aggregate_values["account_minute_rows"]),
+    )
+    if not data_quality.reconciles:
+        raise RuntimeError("account-ID data-quality categories did not reconcile")
+
+    return AccountMinuteAggregationResult(
+        output_path=output_path,
+        data_quality=data_quality,
+        token_audits=token_audits,
+        token_conservation=token_conservation,
     )
