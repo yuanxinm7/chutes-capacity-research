@@ -12,6 +12,10 @@
 | Exceedance target | Strictly below 1%; sensitivity 0.1%, 5% | Research choice; 201 of 20,160 minutes maximum |
 | Shift | Independent within weekday/weekend day-block permutations per account | Approved; preserve totals and time-of-day profiles within each group; cross-midnight bursts and trends may change |
 | Calendar / weekday labels | Blocked: released timestamps preserve relative timing but not original dates | Dataset README, verified December 3, 2026. Do not label normalized days as weekdays or weekends without a released mapping. Seven-day-offset swaps are a candidate alternative only; not approved. |
+| Ranking identifiers | A valid chute or account ID is non-null and non-blank after trimming whitespace; identifiers are otherwise retained exactly | Local Step 1.4 synthetic test, December 4, 2026. Null/blank chute requests remain separately counted; invalid account requests remain counted for each valid chute. |
+| Ranking tie-break | Distinct valid accounts descending, then valid-account request count descending, then `chute_id` ascending | Deterministic reporting rule; not a model-eligibility or synchronization criterion. |
+| Model metadata join | Join only unique non-null `chute_id` metadata keys; report duplicates, null metadata keys, and unmatched trace IDs instead of multiplying or dropping ranking rows | Local Step 1.4 synthetic test, December 4, 2026. |
+| Remote preliminary-read budget | Proposed only: 5 MiB of actual HTTP response-body bytes for shard 1 row group 95's four projected column chunks plus footer; requires an allowlisted range reader before execution | Footer metadata, December 4, 2026. DuckDB filtering/logging does not itself enforce this cap. |
 | Random trials | 100 initially | Check convergence; record seed later |
 | GPU type, GPUs per replica, sustainable throughput | Pending | Match model, workload, hardware and latency target; use InferenceX, NVIDIA or other matching benchmarks |
 | Cost per GPU-hour | Pending | Document provider cost vs rental-price proxy |

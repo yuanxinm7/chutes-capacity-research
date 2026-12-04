@@ -4,6 +4,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 import struct
 
+import duckdb
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -13,6 +14,7 @@ from src.dataset_catalog import (
     RemoteParquetMetadata,
     list_dataset_files,
     map_shard_row_groups,
+    rank_models_by_distinct_accounts,
     read_remote_parquet_metadata,
 )
 
@@ -244,3 +246,116 @@ def test_map_shard_row_groups_reports_missing_timestamp_statistics() -> None:
 
     assert result.timestamp_minima_are_ordered is None
     assert result.pairs_missing_timestamp_statistics == ((0, 1),)
+
+
+def test_rank_models_by_distinct_accounts_reconciles_quality_and_metadata(tmp_path: Path) -> None:
+    window_start = datetime(1970, 1, 29)
+    window_end = datetime(1970, 1, 30)
+    shard_one = pa.table(
+        {
+            "chute_id": [
+                "model_a", "model_a", "model_a", "model_a", "model_b", "model_tie_b",
+                "model_tie_a", "model_unmatched", "model_duplicate", None, " ", "model_b",
+                "model_a", "model_a", "model_no_valid",
+            ],
+            "user_id": [
+                "account_1", "account_1", "account_2", None, "account_3", "account_4",
+                "account_5", "account_6", "account_7", "account_8", "account_9", "account_3",
+                "account_10", "account_11", "",
+            ],
+            "started_at": pa.array(
+                [
+                    window_start, window_start + timedelta(seconds=1),
+                    window_start + timedelta(seconds=2), window_start + timedelta(seconds=3),
+                    window_start + timedelta(seconds=4), window_start + timedelta(seconds=5),
+                    window_start + timedelta(seconds=6), window_start + timedelta(seconds=7),
+                    window_start + timedelta(seconds=8), window_start + timedelta(seconds=9),
+                    window_start + timedelta(seconds=10), window_end,
+                    window_start - timedelta(microseconds=1), window_start + timedelta(seconds=11),
+                    window_start + timedelta(seconds=14),
+                ],
+                type=pa.timestamp("us"),
+            ),
+            "rehash_round": pa.array([1] * 13 + [2, 1], type=pa.int32()),
+        }
+    )
+    shard_two = pa.table(
+        {
+            "chute_id": ["model_a", "model_b"],
+            "user_id": ["account_1", ""],
+            "started_at": pa.array(
+                [window_start + timedelta(seconds=12), window_start + timedelta(seconds=13)],
+                type=pa.timestamp("us"),
+            ),
+            "rehash_round": pa.array([1, 1], type=pa.int32()),
+        }
+    )
+    metadata = pa.table(
+        {
+            "chute_id": [
+                "model_a", "model_b", "model_tie_a", "model_tie_b", "model_duplicate",
+                "model_duplicate", None,
+            ],
+            "name": [
+                "Model A", "Model B", "Tie A", "Tie B", "Duplicate 1", "Duplicate 2", "Missing Key",
+            ],
+            "supported_gpus": ["H100", "A100", "H200", "H200", "B200", "B300", "Unknown"],
+        }
+    )
+    shard_one_path = tmp_path / "shard-one.parquet"
+    shard_two_path = tmp_path / "shard-two.parquet"
+    metadata_path = tmp_path / "models.parquet"
+    pq.write_table(shard_one, shard_one_path)
+    pq.write_table(shard_two, shard_two_path)
+    pq.write_table(metadata, metadata_path)
+
+    result = rank_models_by_distinct_accounts(
+        [str(shard_one_path), str(shard_two_path)],
+        str(metadata_path),
+        window_start,
+        window_end,
+        1,
+        duckdb.connect(),
+    )
+
+    assert [row.chute_id for row in result.rows] == [
+        "model_a", "model_b", "model_duplicate", "model_tie_a", "model_tie_b", "model_unmatched",
+        "model_no_valid",
+    ]
+    model_a = result.rows[0]
+    assert model_a.distinct_active_accounts == 2
+    assert model_a.total_requests == 5
+    assert model_a.valid_account_requests == 4
+    assert model_a.invalid_account_requests == 1
+    assert model_a.largest_single_account_valid_requests == 3
+    assert model_a.largest_single_account_share == 0.75
+    assert model_a.model_name == "Model A"
+    assert model_a.supported_gpus == "H100"
+    assert model_a.metadata_status == "matched"
+    model_b = next(row for row in result.rows if row.chute_id == "model_b")
+    assert model_b.total_requests == 2  # The record at window_end is excluded.
+
+    duplicate_model = next(row for row in result.rows if row.chute_id == "model_duplicate")
+    assert duplicate_model.metadata_status == "duplicate_metadata_key"
+    assert duplicate_model.model_name is None
+    assert duplicate_model.supported_gpus is None
+    unmatched_model = next(row for row in result.rows if row.chute_id == "model_unmatched")
+    assert unmatched_model.metadata_status == "unmatched"
+    assert unmatched_model.model_name is None
+
+    assert len(result.duplicate_metadata_keys) == 1
+    assert result.duplicate_metadata_keys[0].chute_id == "model_duplicate"
+    assert result.duplicate_metadata_keys[0].row_count == 2
+    assert result.null_metadata_key_rows == 1
+    no_valid_model = next(row for row in result.rows if row.chute_id == "model_no_valid")
+    assert no_valid_model.distinct_active_accounts == 0
+    assert no_valid_model.valid_account_requests == 0
+    assert no_valid_model.invalid_account_requests == 1
+    assert no_valid_model.largest_single_account_share == 0.0
+    assert result.data_quality.total_requests == 14
+    assert result.data_quality.valid_chute_requests == 12
+    assert result.data_quality.valid_account_requests == 9
+    assert result.data_quality.invalid_account_requests == 3
+    assert result.data_quality.null_chute_id_requests == 1
+    assert result.data_quality.blank_chute_id_requests == 1
+    assert result.data_quality.reconciles is True
