@@ -159,6 +159,7 @@ class TokenValueAudit:
 class TokenConservation:
     """Comparison of one field before and after valid-account aggregation."""
 
+    source_all_requests_sum: float | None
     source_valid_account_sum: float | None
     aggregate_sum: float | None
     excluded_invalid_account_sum: float | None
@@ -592,6 +593,8 @@ def aggregate_selected_model_account_minutes(
     rehash_round: int,
     output_path: Path,
     connection: object,
+    *,
+    profile_output_path: Path | None = None,
 ) -> AccountMinuteAggregationResult:
     """Write sparse per-account arrival-minute token aggregates for one model.
 
@@ -636,6 +639,9 @@ def aggregate_selected_model_account_minutes(
         )
 
     connection.execute("DROP TABLE IF EXISTS scoped_model_requests")
+    if profile_output_path is not None:
+        connection.execute("PRAGMA enable_profiling='json'")
+        connection.execute(f"PRAGMA profiling_output={sql_literal(str(profile_output_path))}")
     connection.execute(
         f"""
         CREATE TEMP TABLE scoped_model_requests AS
@@ -648,6 +654,8 @@ def aggregate_selected_model_account_minutes(
         """,
         [chute_id, window_start, window_end, rehash_round],
     )
+    if profile_output_path is not None:
+        connection.execute("PRAGMA disable_profiling")
 
     token_audit_expressions: list[str] = []
     for field in token_fields:
@@ -664,6 +672,7 @@ def aggregate_selected_model_account_minutes(
                     f"count(*) FILTER (WHERE {field} IS NOT NULL AND NOT isfinite({field})) "
                     f"AS {field}_non_finite_values"
                 ),
+                f"sum(CAST({field} AS DOUBLE)) AS {field}_source_all_requests_sum",
                 (
                     f"count(*) FILTER (WHERE {field} IS NOT NULL AND isfinite({field}) "
                     f"AND {field} != floor({field})) AS {field}_non_integer_values"
@@ -793,6 +802,11 @@ def aggregate_selected_model_account_minutes(
             difference = None
             tolerance = None
         token_conservation[field] = TokenConservation(
+            source_all_requests_sum=(
+                float(audit_values[f"{field}_source_all_requests_sum"])
+                if audit_values[f"{field}_source_all_requests_sum"] is not None
+                else None
+            ),
             source_valid_account_sum=source_float,
             aggregate_sum=aggregate_float,
             excluded_invalid_account_sum=(

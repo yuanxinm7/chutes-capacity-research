@@ -512,6 +512,8 @@ def test_aggregate_selected_model_account_minutes_preserves_sparse_tokens_and_au
     assert result.token_conservation["it"].difference is None
     assert result.token_conservation["ct"].meaningful is False
     assert result.token_conservation["ot"].meaningful is True
+    assert result.token_conservation["ot"].source_all_requests_sum == 8.0
+    assert result.token_conservation["ot"].source_valid_account_sum == 7.0
     assert result.token_conservation["ot"].difference == pytest.approx(0.0)
     assert result.token_conservation["ot"].tolerance == pytest.approx(1e-9)
     assert result.token_conservation["ot"].excluded_invalid_account_sum == 1.0
