@@ -1,5 +1,6 @@
 """Tests for metadata-only dataset catalog helpers."""
 
+from datetime import datetime, timedelta
 from pathlib import Path
 import struct
 
@@ -9,7 +10,9 @@ import pytest
 
 from src.dataset_catalog import (
     RemoteParquetMetadataError,
+    RemoteParquetMetadata,
     list_dataset_files,
+    map_shard_row_groups,
     read_remote_parquet_metadata,
 )
 
@@ -159,3 +162,85 @@ def test_read_remote_parquet_metadata_rejects_ignored_range_before_reading_body(
         )
 
     assert response.read_calls == 0
+
+
+def test_map_shard_row_groups_extracts_statistics_sizes_and_diagnostics(tmp_path: Path) -> None:
+    table = pa.table(
+        {
+            "started_at": pa.array(
+                [
+                    datetime(1970, 1, 1, 0, 0, 0),
+                    datetime(1970, 1, 1, 0, 0, 1),
+                    datetime(1970, 1, 1, 0, 0, 3),
+                    datetime(1970, 1, 1, 0, 0, 4),
+                ],
+                type=pa.timestamp("us"),
+            ),
+            "rehash_round": pa.array([1, 1, 1, 1], type=pa.int32()),
+            "nullable_value": pa.array([1, None, 2, None], type=pa.int32()),
+        }
+    )
+    parquet_path = tmp_path / "row-groups.parquet"
+    pq.write_table(table, parquet_path, row_group_size=2, compression="zstd")
+    metadata = pq.read_metadata(parquet_path)
+    calls: list[tuple[str, int, int]] = []
+
+    def metadata_reader(file_url: str, file_size: int, *, max_footer_bytes: int) -> RemoteParquetMetadata:
+        calls.append((file_url, file_size, max_footer_bytes))
+        return RemoteParquetMetadata(metadata=metadata, footer_bytes=0, bytes_transferred=0)
+
+    result = map_shard_row_groups(
+        "https://example.test/row-groups.parquet",
+        parquet_path.stat().st_size,
+        metadata_reader=metadata_reader,
+    )
+
+    assert calls == [("https://example.test/row-groups.parquet", parquet_path.stat().st_size, 1_048_576)]
+    assert len(result.row_groups) == 2
+    assert result.row_groups[0].num_rows == 2
+    assert result.row_groups[0].started_at_min == datetime(1970, 1, 1, 0, 0, 0)
+    assert result.row_groups[1].started_at_max == datetime(1970, 1, 1, 0, 0, 4)
+    assert result.row_groups[0].rehash_round_min == 1
+    assert result.row_groups[0].null_counts["nullable_value"] == 1
+    assert result.row_groups[0].compressed_column_sizes["started_at"] > 0
+    assert result.timestamp_minima_are_ordered is True
+    assert result.overlapping_timestamp_pairs == ()
+    assert len(result.apparent_timestamp_gaps) == 1
+    assert result.apparent_timestamp_gaps[0].before_group == 0
+    assert result.apparent_timestamp_gaps[0].after_group == 1
+    assert result.apparent_timestamp_gaps[0].duration == timedelta(seconds=2)
+
+
+def test_map_shard_row_groups_reports_missing_timestamp_statistics() -> None:
+    class MissingStatisticsColumn:
+        statistics = None
+        total_compressed_size = 1
+
+    class RowGroup:
+        num_rows = 1
+        num_columns = 2
+
+        @staticmethod
+        def column(index: int) -> MissingStatisticsColumn:
+            return MissingStatisticsColumn()
+
+    class Schema:
+        names = ["started_at", "rehash_round"]
+
+    class Metadata:
+        schema = Schema()
+        num_row_groups = 2
+
+        @staticmethod
+        def row_group(index: int) -> RowGroup:
+            return RowGroup()
+
+    def metadata_reader(file_url: str, file_size: int, *, max_footer_bytes: int) -> RemoteParquetMetadata:
+        return RemoteParquetMetadata(metadata=Metadata(), footer_bytes=0, bytes_transferred=0)
+
+    result = map_shard_row_groups(
+        "https://example.test/missing-stats.parquet", 100, metadata_reader=metadata_reader
+    )
+
+    assert result.timestamp_minima_are_ordered is None
+    assert result.pairs_missing_timestamp_statistics == ((0, 1),)

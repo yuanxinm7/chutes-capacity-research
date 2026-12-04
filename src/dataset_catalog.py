@@ -1,7 +1,7 @@
 """Metadata-only helpers for inspecting dataset repositories."""
 
 from dataclasses import dataclass
-import re
+from datetime import datetime, timedelta
 import struct
 from typing import Callable, Protocol
 from urllib.request import Request, urlopen
@@ -41,6 +41,40 @@ class RemoteParquetMetadata:
     metadata: pq.FileMetaData
     footer_bytes: int
     bytes_transferred: int
+
+
+@dataclass(frozen=True)
+class RowGroupSummary:
+    """Metadata available for one Parquet row group."""
+
+    index: int
+    num_rows: int
+    started_at_min: datetime | None
+    started_at_max: datetime | None
+    rehash_round_min: int | None
+    rehash_round_max: int | None
+    null_counts: dict[str, int | None]
+    compressed_column_sizes: dict[str, int]
+
+
+@dataclass(frozen=True)
+class TimestampGap:
+    """A positive interval between adjacent row-group timestamp statistics."""
+
+    before_group: int
+    after_group: int
+    duration: timedelta
+
+
+@dataclass(frozen=True)
+class ShardRowGroupMap:
+    """Row-group summaries and diagnostics derived from Parquet footer metadata."""
+
+    row_groups: tuple[RowGroupSummary, ...]
+    timestamp_minima_are_ordered: bool | None
+    overlapping_timestamp_pairs: tuple[tuple[int, int], ...]
+    apparent_timestamp_gaps: tuple[TimestampGap, ...]
+    pairs_missing_timestamp_statistics: tuple[tuple[int, int], ...]
 
 
 UrlOpen = Callable[[Request], object]
@@ -127,4 +161,118 @@ def read_remote_parquet_metadata(
         metadata=metadata,
         footer_bytes=footer_bytes,
         bytes_transferred=len(trailer) + len(footer),
+    )
+
+
+def map_shard_row_groups(
+    file_url: str,
+    file_size: int,
+    *,
+    metadata_reader: Callable[..., RemoteParquetMetadata] = read_remote_parquet_metadata,
+    max_footer_bytes: int = 1_048_576,
+) -> ShardRowGroupMap:
+    """Map row-group metadata using the existing safe remote-footer reader.
+
+    Positive intervals between recorded timestamp statistics are reported as
+    apparent gaps only. They do not establish incomplete source data.
+    """
+    remote_metadata = metadata_reader(
+        file_url, file_size, max_footer_bytes=max_footer_bytes
+    )
+    metadata = remote_metadata.metadata
+    column_names = metadata.schema.names
+    required_columns = {"started_at", "rehash_round"}
+    missing_columns = required_columns.difference(column_names)
+    if missing_columns:
+        raise RemoteParquetMetadataError(
+            f"required columns are absent from the Parquet schema: {sorted(missing_columns)}"
+        )
+
+    started_at_index = column_names.index("started_at")
+    rehash_round_index = column_names.index("rehash_round")
+    summaries: list[RowGroupSummary] = []
+
+    for row_group_index in range(metadata.num_row_groups):
+        row_group = metadata.row_group(row_group_index)
+        columns = [row_group.column(column_index) for column_index in range(row_group.num_columns)]
+        started_at_statistics = columns[started_at_index].statistics
+        rehash_round_statistics = columns[rehash_round_index].statistics
+
+        started_at_min = (
+            started_at_statistics.min
+            if started_at_statistics is not None and started_at_statistics.has_min_max
+            else None
+        )
+        started_at_max = (
+            started_at_statistics.max
+            if started_at_statistics is not None and started_at_statistics.has_min_max
+            else None
+        )
+        rehash_round_min = (
+            rehash_round_statistics.min
+            if rehash_round_statistics is not None and rehash_round_statistics.has_min_max
+            else None
+        )
+        rehash_round_max = (
+            rehash_round_statistics.max
+            if rehash_round_statistics is not None and rehash_round_statistics.has_min_max
+            else None
+        )
+
+        summaries.append(
+            RowGroupSummary(
+                index=row_group_index,
+                num_rows=row_group.num_rows,
+                started_at_min=started_at_min,
+                started_at_max=started_at_max,
+                rehash_round_min=rehash_round_min,
+                rehash_round_max=rehash_round_max,
+                null_counts={
+                    name: column.statistics.null_count
+                    if column.statistics is not None
+                    else None
+                    for name, column in zip(column_names, columns)
+                },
+                compressed_column_sizes={
+                    name: column.total_compressed_size
+                    for name, column in zip(column_names, columns)
+                },
+            )
+        )
+
+    overlaps: list[tuple[int, int]] = []
+    gaps: list[TimestampGap] = []
+    pairs_missing_statistics: list[tuple[int, int]] = []
+    comparisons_made = 0
+    minima_are_ordered = True
+    for current, following in zip(summaries, summaries[1:]):
+        pair = (current.index, following.index)
+        if (
+            current.started_at_min is None
+            or current.started_at_max is None
+            or following.started_at_min is None
+        ):
+            pairs_missing_statistics.append(pair)
+            continue
+
+        comparisons_made += 1
+        if following.started_at_min < current.started_at_min:
+            minima_are_ordered = False
+        if following.started_at_min < current.started_at_max:
+            overlaps.append(pair)
+        elif following.started_at_min > current.started_at_max:
+            gaps.append(
+                TimestampGap(
+                    before_group=current.index,
+                    after_group=following.index,
+                    duration=following.started_at_min - current.started_at_max,
+                )
+            )
+
+    return ShardRowGroupMap(
+        row_groups=tuple(summaries),
+        timestamp_minima_are_ordered=minima_are_ordered if comparisons_made else None,
+        overlapping_timestamp_pairs=tuple(overlaps),
+        apparent_timestamp_gaps=tuple(gaps),
+        pairs_missing_timestamp_statistics=tuple(pairs_missing_statistics),
     )

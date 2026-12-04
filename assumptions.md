@@ -4,7 +4,7 @@
 |---|---|---|
 | Request timestamps, tokens, IDs | Data fields; not yet inspected | Chutes schema and trace |
 | User ID | Account, not necessarily independent company | Confirm rehash metadata |
-| Window | 14 complete days, one rehash round | Approved design; exact dates pending |
+| Window | Candidate normalized interval `[1970-01-29 00:00:00, 1970-02-12 00:00:00)`, within rehash round 1 by footer statistics | Earliest day-aligned 14-day interval with 28 preceding normalized days in the same mapped round; candidate only until later request-level validation. Normalized timestamps do not identify original dates or weekdays. |
 | Model | Most distinct active accounts in window | Data-driven; pending |
 | Minute buckets | Incoming work assigned to request start | Approved approximation; not actual execution timing |
 | Input/output/cache | Retain separately | Benchmark-compatible workload conversion pending; output-only exploratory analysis first |
