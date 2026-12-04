@@ -1,0 +1,82 @@
+{
+  "plan_version": 1,
+  "purpose": "Descriptive, synchronization-blind request-level inspection of extreme recorded token values and token-field missingness. No cleaning decision is encoded by this plan.",
+  "dataset_repository": "harvardMadsys/chutes_metadata",
+  "dataset_revision": "85722e694bf7bb8a5a5ccdf70424fa5998372467",
+  "chute_id": "154ad01c-a431-5744-83c8-651215124360",
+  "rehash_round": 1,
+  "window_start_inclusive": "1970-01-29 00:00:00",
+  "window_end_exclusive": "1970-02-12 00:00:00",
+  "source_shards": [
+    "data/trace/train-00001-of-00045.parquet",
+    "data/trace/train-00002-of-00045.parquet"
+  ],
+  "projected_columns": [
+    "invocation_id",
+    "function_name",
+    "chute_id",
+    "user_id",
+    "rehash_round",
+    "instance_id",
+    "started_at",
+    "completed_at",
+    "it",
+    "ot",
+    "ct",
+    "ttft"
+  ],
+  "selection_rules": {
+    "large_recorded_input": "The two greatest retained per-account-minute valid input maxima, followed by ranks 3 through 10 of that same deterministic descending-maxima, user-id-ascending, minute-ascending order. Extract all requests for each listed account-minute.",
+    "high_volume_missingness": "The eight raw-volume-highest normalized minutes whose retained fieldwise missing input count is positive, ordered by raw request count descending then minute ascending. Extract all selected-model requests in each complete minute so records with present and missing measurements are both retained where available.",
+    "ordinary_missingness": "The first four normalized minutes in chronological order with aggregate request count 1,000--2,000 inclusive and fieldwise input missing count between 1 and 10% of requests inclusive. Extract all selected-model requests in each complete minute.",
+    "ordinary_complete": "The first eight account-minutes in minute-ascending then user-id-ascending order with request count 1--5 and no retained input or output missing measurements. Extract all requests for each listed account-minute."
+  },
+  "groups": {
+    "largest_two": [
+      {"user_id": "u1_0102722", "minute_start": "1970-02-07 22:01:00"},
+      {"user_id": "u1_0102722", "minute_start": "1970-02-07 22:05:00"}
+    ],
+    "other_large": [
+      {"user_id": "u1_0115989", "minute_start": "1970-02-08 04:26:00"},
+      {"user_id": "u1_0078036", "minute_start": "1970-02-01 05:53:00"},
+      {"user_id": "u1_0050568", "minute_start": "1970-01-31 21:37:00"},
+      {"user_id": "u1_0050568", "minute_start": "1970-01-31 21:30:00"},
+      {"user_id": "u1_0050568", "minute_start": "1970-01-31 21:32:00"},
+      {"user_id": "u1_0078036", "minute_start": "1970-02-01 05:51:00"},
+      {"user_id": "u1_0014789", "minute_start": "1970-02-11 22:30:00"},
+      {"user_id": "u1_0098890", "minute_start": "1970-02-09 23:27:00"}
+    ],
+    "high_volume_missingness_full_minutes": [
+      "1970-02-11 10:06:00",
+      "1970-02-06 13:39:00",
+      "1970-02-06 13:40:00",
+      "1970-02-06 13:45:00",
+      "1970-02-11 10:07:00",
+      "1970-02-11 10:08:00",
+      "1970-02-06 13:42:00",
+      "1970-02-06 13:43:00"
+    ],
+    "ordinary_missingness_full_minutes": [
+      "1970-01-30 17:34:00",
+      "1970-01-30 17:35:00",
+      "1970-01-30 17:36:00",
+      "1970-01-30 17:37:00"
+    ],
+    "ordinary_complete": [
+      {"user_id": "u1_0000105", "minute_start": "1970-01-29 00:00:00"},
+      {"user_id": "u1_0000135", "minute_start": "1970-01-29 00:00:00"},
+      {"user_id": "u1_0000261", "minute_start": "1970-01-29 00:00:00"},
+      {"user_id": "u1_0000342", "minute_start": "1970-01-29 00:00:00"},
+      {"user_id": "u1_0000366", "minute_start": "1970-01-29 00:00:00"},
+      {"user_id": "u1_0000376", "minute_start": "1970-01-29 00:00:00"},
+      {"user_id": "u1_0000465", "minute_start": "1970-01-29 00:00:00"},
+      {"user_id": "u1_0000588", "minute_start": "1970-01-29 00:00:00"}
+    ]
+  },
+  "transfer_planning": {
+    "estimated_range_bytes_low": 214748365,
+    "estimated_range_bytes_high": 644245094,
+    "observational_warning_bytes": 1073741824,
+    "note": "This is a planning envelope, not a hard network cap. Exact projected column chunks cannot be recalculated without further remote metadata access."
+  }
+}
