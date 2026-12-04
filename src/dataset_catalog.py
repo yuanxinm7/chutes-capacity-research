@@ -168,6 +168,16 @@ class TokenConservation:
 
 
 @dataclass(frozen=True)
+class RequestSizePercentiles:
+    """Approximate percentiles of valid individual request token measurements."""
+
+    p50: float | None
+    p99: float | None
+    p999: float | None
+    method: str
+
+
+@dataclass(frozen=True)
 class AccountMinuteDataQuality:
     """Request/account reconciliation for a selected model and time interval."""
 
@@ -190,6 +200,7 @@ class AccountMinuteAggregationResult:
     data_quality: AccountMinuteDataQuality
     token_audits: dict[str, TokenValueAudit]
     token_conservation: dict[str, TokenConservation]
+    request_size_percentiles: dict[str, RequestSizePercentiles]
 
 
 UrlOpen = Callable[[Request], object]
@@ -596,6 +607,9 @@ def aggregate_selected_model_account_minutes(
     not meaningful when a non-finite source value prevents numeric comparison.
     Invalid-account requests are not representable as account-minute rows, so
     their token sums are reported separately rather than silently discarded.
+    It also records valid per-minute input/output request maxima and approximate
+    p50, p99, and p99.9 valid input/output request-size percentiles from the
+    staged relation; these are descriptive diagnostics, not filtering rules.
     """
     if not shard_paths:
         raise ValueError("at least one shard path is required")
@@ -614,6 +628,12 @@ def aggregate_selected_model_account_minutes(
     output_literal = sql_literal(str(output_path))
     valid_user = "user_id IS NOT NULL AND length(trim(user_id)) > 0"
     token_fields = ("it", "ot", "ct")
+
+    def valid_token_measurement(field: str) -> str:
+        return (
+            f"{field} IS NOT NULL AND isfinite({field}) AND {field} >= 0 "
+            f"AND {field} = floor({field})"
+        )
 
     connection.execute("DROP TABLE IF EXISTS scoped_model_requests")
     connection.execute(
@@ -636,8 +656,8 @@ def aggregate_selected_model_account_minutes(
                 f"count(*) FILTER (WHERE {field} IS NULL) AS {field}_null_values",
                 f"count(*) FILTER (WHERE {field} IS NOT NULL) AS {field}_non_null_values",
                 (
-                    f"count(*) FILTER (WHERE {field} IS NOT NULL AND isfinite({field}) "
-                    f"AND {field} >= 0 AND {field} = floor({field})) AS {field}_valid_values"
+                    f"count(*) FILTER (WHERE {valid_token_measurement(field)}) "
+                    f"AS {field}_valid_values"
                 ),
                 f"count(*) FILTER (WHERE {field} IS NOT NULL AND {field} < 0) AS {field}_negative_values",
                 (
@@ -692,6 +712,7 @@ def aggregate_selected_model_account_minutes(
                 date_trunc('minute', started_at) AS minute_start,
                 count(*) AS request_count,
                 {", ".join(f"sum(CAST({field} AS DOUBLE)) AS {field}_tokens_sum" for field in token_fields)},
+                {", ".join(f"max(CAST({field} AS DOUBLE)) FILTER (WHERE {valid_token_measurement(field)}) AS {field}_max_valid_request_tokens" for field in ("it", "ot"))},
                 {", ".join(f"count(*) FILTER (WHERE {field} IS NOT NULL) AS {field}_known_value_requests" for field in token_fields)},
                 {", ".join(f"count(*) FILTER (WHERE {field} IS NULL) AS {field}_missing_value_requests" for field in token_fields)},
                 {", ".join(f"count(*) FILTER (WHERE {field} IS NOT NULL AND {field} < 0) AS {field}_negative_value_requests" for field in token_fields)},
@@ -716,6 +737,21 @@ def aggregate_selected_model_account_minutes(
     ).fetchone()
     aggregate_columns = [description[0] for description in connection.description]
     aggregate_values = dict(zip(aggregate_columns, aggregate_row))
+
+    percentile_row = connection.execute(
+        f"""
+        SELECT
+            approx_quantile(CAST(it AS DOUBLE), 0.5) FILTER (WHERE {valid_token_measurement("it")}) AS it_p50,
+            approx_quantile(CAST(it AS DOUBLE), 0.99) FILTER (WHERE {valid_token_measurement("it")}) AS it_p99,
+            approx_quantile(CAST(it AS DOUBLE), 0.999) FILTER (WHERE {valid_token_measurement("it")}) AS it_p999,
+            approx_quantile(CAST(ot AS DOUBLE), 0.5) FILTER (WHERE {valid_token_measurement("ot")}) AS ot_p50,
+            approx_quantile(CAST(ot AS DOUBLE), 0.99) FILTER (WHERE {valid_token_measurement("ot")}) AS ot_p99,
+            approx_quantile(CAST(ot AS DOUBLE), 0.999) FILTER (WHERE {valid_token_measurement("ot")}) AS ot_p999
+        FROM scoped_model_requests
+        """
+    ).fetchone()
+    percentile_columns = [description[0] for description in connection.description]
+    percentile_values = dict(zip(percentile_columns, percentile_row))
 
     token_audits: dict[str, TokenValueAudit] = {}
     token_conservation: dict[str, TokenConservation] = {}
@@ -779,9 +815,20 @@ def aggregate_selected_model_account_minutes(
     if not data_quality.reconciles:
         raise RuntimeError("account-ID data-quality categories did not reconcile")
 
+    request_size_percentiles = {
+        field: RequestSizePercentiles(
+            p50=(float(percentile_values[f"{field}_p50"]) if percentile_values[f"{field}_p50"] is not None else None),
+            p99=(float(percentile_values[f"{field}_p99"]) if percentile_values[f"{field}_p99"] is not None else None),
+            p999=(float(percentile_values[f"{field}_p999"]) if percentile_values[f"{field}_p999"] is not None else None),
+            method="approx_quantile",
+        )
+        for field in ("it", "ot")
+    }
+
     return AccountMinuteAggregationResult(
         output_path=output_path,
         data_quality=data_quality,
         token_audits=token_audits,
         token_conservation=token_conservation,
+        request_size_percentiles=request_size_percentiles,
     )

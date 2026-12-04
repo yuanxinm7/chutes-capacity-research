@@ -468,9 +468,12 @@ def test_aggregate_selected_model_account_minutes_preserves_sparse_tokens_and_au
     assert account_a_zero["ct_tokens_sum"] == 4.0
     assert account_a_zero["ct_known_value_requests"] == 1
     assert account_a_zero["ct_missing_value_requests"] == 1
+    assert account_a_zero["it_max_valid_request_tokens"] == 10.0
+    assert account_a_zero["ot_max_valid_request_tokens"] == 2.0
     assert by_key[("account_a", minute_one)]["it_tokens_sum"] == 0.0
     assert by_key[("account_b", minute_zero)]["ot_tokens_sum"] == -1.0
     assert math.isnan(by_key[("account_b", minute_zero)]["ct_tokens_sum"])
+    assert by_key[("account_b", minute_zero)]["ot_max_valid_request_tokens"] is None
     account_b_one = by_key[("account_b", minute_one)]
     assert account_b_one["request_count"] == 2
     assert math.isinf(account_b_one["it_tokens_sum"])
@@ -478,6 +481,8 @@ def test_aggregate_selected_model_account_minutes_preserves_sparse_tokens_and_au
     assert account_b_one["ot_known_value_requests"] == 1
     assert account_b_one["ot_missing_value_requests"] == 1
     assert account_b_one["ct_tokens_sum"] == 1.0
+    assert account_b_one["it_max_valid_request_tokens"] is None
+    assert account_b_one["ot_max_valid_request_tokens"] == 0.0
     account_c_two = by_key[("account_c", minute_two)]
     assert account_c_two["ct_tokens_sum"] is None
     assert account_c_two["ct_known_value_requests"] == 0
@@ -510,3 +515,16 @@ def test_aggregate_selected_model_account_minutes_preserves_sparse_tokens_and_au
     assert result.token_conservation["ot"].difference == pytest.approx(0.0)
     assert result.token_conservation["ot"].tolerance == pytest.approx(1e-9)
     assert result.token_conservation["ot"].excluded_invalid_account_sum == 1.0
+
+    input_percentiles = result.request_size_percentiles["it"]
+    assert input_percentiles.method == "approx_quantile"
+    assert input_percentiles.p50 is not None
+    assert input_percentiles.p99 is not None
+    assert input_percentiles.p999 is not None
+    assert 0.0 <= input_percentiles.p50 <= input_percentiles.p99 <= input_percentiles.p999 <= 10.0
+    output_percentiles = result.request_size_percentiles["ot"]
+    assert output_percentiles.method == "approx_quantile"
+    assert output_percentiles.p50 is not None
+    assert output_percentiles.p99 is not None
+    assert output_percentiles.p999 is not None
+    assert 0.0 <= output_percentiles.p50 <= output_percentiles.p99 <= output_percentiles.p999 <= 5.0
