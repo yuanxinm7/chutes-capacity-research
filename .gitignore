@@ -9,4 +9,5 @@ data/processed/
 *.parquet
 *.duckdb
 *.duckdb.wal
+outputs/*.json
 reference/
