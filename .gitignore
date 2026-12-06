@@ -31,3 +31,6 @@ outputs/step_6_*/
 
 # Step 7 consolidated empirical synthesis outputs (tables, figures, profiles)
 outputs/step_7_*/
+
+# Step 8 descriptive mechanism diagnostics (JSON, figures, tables)
+outputs/step_8_*/
