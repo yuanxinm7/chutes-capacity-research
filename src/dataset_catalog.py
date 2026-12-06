@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 import struct
-from typing import Callable, Protocol, Sequence
+from typing import Any, Callable, Mapping, Protocol, Sequence
 from urllib.request import Request, urlopen
 
 import pyarrow as pa
@@ -202,6 +202,30 @@ class AccountMinuteAggregationResult:
     token_audits: dict[str, TokenValueAudit]
     token_conservation: dict[str, TokenConservation]
     request_size_percentiles: dict[str, RequestSizePercentiles]
+
+
+@dataclass(frozen=True)
+class FilteredTokenScenarioResult:
+    """One request-level token-filtering derivative and its audit metrics.
+
+    ``metrics`` intentionally contains JSON-serializable primitive values.  The
+    derivative is a separate, provenance-bound view of the immutable source;
+    it never replaces the unfiltered source or its original aggregation.
+    """
+
+    scenario_id: str
+    input_token_cap: int | None
+    output_path: Path
+    metrics: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class FilteredTokenScenariosResult:
+    """Results of locally deriving several request-level token scenarios."""
+
+    offered_demand_path: Path
+    source_metrics: dict[str, Any]
+    scenarios: tuple[FilteredTokenScenarioResult, ...]
 
 
 UrlOpen = Callable[[Request], object]
@@ -845,4 +869,366 @@ def aggregate_selected_model_account_minutes(
         token_audits=token_audits,
         token_conservation=token_conservation,
         request_size_percentiles=request_size_percentiles,
+    )
+
+
+def aggregate_filtered_token_scenarios(
+    source_path: str,
+    chute_id: str,
+    window_start: datetime,
+    window_end: datetime,
+    rehash_round: int,
+    scenario_input_caps: Mapping[str, int | None],
+    output_directory: Path,
+    connection: object,
+) -> FilteredTokenScenariosResult:
+    """Create sparse, request-level-filtered account-minute derivatives locally.
+
+    The immutable request-level source is projected and scoped into one temporary
+    DuckDB relation.  Each scenario subsequently reads that local relation, not
+    the immutable Parquet source.  This deliberately avoids a five-way exploded
+    intermediate relation while ensuring that all scenarios share exactly the
+    same input population.  A request is included only when its account is
+    nonblank and both ``it`` and ``ot`` are non-null, finite, non-negative,
+    integer-valued measurements; a scenario cap then applies to ``it`` only.
+
+    ``ct`` is never an inclusion criterion.  Its known/missing counters and a
+    nullable sum are retained so all-null groups continue to mean unknown, not
+    zero cached tokens.  Offered demand is written separately before token
+    filtering, allowing missing-token and cap-excluded invocations to remain
+    visible without altering the immutable source.
+    """
+    if not source_path:
+        raise ValueError("source_path must be non-empty")
+    if not chute_id or not chute_id.strip():
+        raise ValueError("chute_id must be non-empty")
+    if window_start >= window_end:
+        raise ValueError("window_start must be earlier than window_end")
+    if not scenario_input_caps:
+        raise ValueError("at least one scenario is required")
+    if len(set(scenario_input_caps)) != len(scenario_input_caps):
+        raise ValueError("scenario identifiers must be unique")
+    for scenario_id, cap in scenario_input_caps.items():
+        if not scenario_id or not scenario_id.strip():
+            raise ValueError("scenario identifiers must be non-empty")
+        if cap is not None and (not isinstance(cap, int) or cap < 0):
+            raise ValueError("input-token caps must be non-negative integers or None")
+
+    def sql_literal(value: str) -> str:
+        return "'" + value.replace("'", "''") + "'"
+
+    def finite_nonnegative_integer(field: str) -> str:
+        return (
+            f"{field} IS NOT NULL AND isfinite({field}) AND {field} >= 0 "
+            f"AND {field} = floor({field})"
+        )
+
+    source_literal = sql_literal(source_path)
+    valid_user = "user_id IS NOT NULL AND length(trim(user_id)) > 0"
+    valid_it = finite_nonnegative_integer("it")
+    valid_ot = finite_nonnegative_integer("ot")
+    token_valid = f"({valid_user}) AND ({valid_it}) AND ({valid_ot})"
+
+    output_directory.mkdir(parents=True, exist_ok=True)
+    connection.execute("DROP TABLE IF EXISTS filtered_token_source_stage")
+    connection.execute(
+        f"""
+        CREATE TEMP TABLE filtered_token_source_stage AS
+        SELECT chute_id, user_id, rehash_round, started_at, it, ot, ct
+        FROM read_parquet({source_literal})
+        WHERE chute_id = ?
+          AND rehash_round = ?
+          AND started_at >= ?
+          AND started_at < ?
+        """,
+        [chute_id, rehash_round, window_start, window_end],
+    )
+
+    source_row = connection.execute(
+        f"""
+        SELECT
+            count(*) AS offered_requests,
+            count(*) FILTER (WHERE {valid_user}) AS valid_account_offered_requests,
+            count(*) FILTER (WHERE NOT ({valid_user})) AS invalid_account_offered_requests,
+            count(DISTINCT user_id) FILTER (WHERE {valid_user}) AS offered_distinct_valid_accounts,
+            count(*) FILTER (WHERE it IS NULL AND ot IS NULL) AS both_it_ot_missing_requests,
+            count(*) FILTER (WHERE it IS NULL AND ot IS NOT NULL) AS it_only_missing_requests,
+            count(*) FILTER (WHERE it IS NOT NULL AND ot IS NULL) AS ot_only_missing_requests,
+            count(*) FILTER (WHERE ct IS NULL) AS ct_missing_requests,
+            count(*) FILTER (WHERE ct IS NOT NULL) AS ct_known_requests,
+            count(*) FILTER (WHERE {valid_it}) AS valid_it_requests,
+            count(*) FILTER (WHERE {valid_ot}) AS valid_ot_requests,
+            sum(CAST(it AS DOUBLE)) FILTER (WHERE {valid_it}) AS valid_it_sum,
+            sum(CAST(ot AS DOUBLE)) FILTER (WHERE {valid_ot}) AS valid_ot_sum
+        FROM filtered_token_source_stage
+        """
+    ).fetchone()
+    source_columns = [item[0] for item in connection.description]
+    source_metrics = dict(zip(source_columns, source_row))
+    source_metrics = {key: (int(value) if isinstance(value, int) else value) for key, value in source_metrics.items()}
+
+    offered_path = output_directory / "step_2_deepseek_v3_0324_offered_account_minute_demand.parquet"
+    offered_literal = sql_literal(str(offered_path))
+    connection.execute(
+        f"""
+        COPY (
+            SELECT
+                chute_id,
+                user_id,
+                rehash_round,
+                date_trunc('minute', started_at) AS minute_start,
+                count(*) AS offered_request_count,
+                count(*) FILTER (WHERE {valid_it} AND {valid_ot}) AS jointly_valid_token_requests,
+                count(*) FILTER (WHERE it IS NULL AND ot IS NULL) AS jointly_missing_it_ot_requests,
+                count(*) FILTER (WHERE it IS NULL AND ot IS NOT NULL) AS it_only_missing_requests,
+                count(*) FILTER (WHERE it IS NOT NULL AND ot IS NULL) AS ot_only_missing_requests,
+                count(*) FILTER (WHERE ct IS NULL) AS ct_missing_value_requests,
+                count(*) FILTER (WHERE ct IS NOT NULL) AS ct_known_value_requests,
+                sum(CAST(ct AS DOUBLE)) AS ct_tokens_sum
+            FROM filtered_token_source_stage
+            WHERE {valid_user}
+            GROUP BY chute_id, user_id, rehash_round, date_trunc('minute', started_at)
+            ORDER BY user_id, minute_start
+        ) TO {offered_literal} (FORMAT PARQUET, COMPRESSION ZSTD)
+        """
+    )
+
+    expected_minutes = int((window_end - window_start).total_seconds() // 60)
+    if expected_minutes <= 0:
+        raise RuntimeError("observation window has no whole minutes")
+    scenario_results: list[FilteredTokenScenarioResult] = []
+    minute_rankings: dict[str, dict[str, dict[datetime, int]]] = {}
+
+    for scenario_id, cap in scenario_input_caps.items():
+        cap_predicate = "TRUE" if cap is None else f"it <= {cap}"
+        included = f"({token_valid}) AND ({cap_predicate})"
+        classification = f"""
+            CASE
+                WHEN NOT ({valid_user}) THEN 'invalid_account'
+                WHEN it IS NULL OR ot IS NULL THEN 'missing_it_or_ot'
+                WHEN NOT isfinite(it) OR NOT isfinite(ot) THEN 'non_finite_it_or_ot'
+                WHEN it < 0 OR ot < 0 THEN 'negative_it_or_ot'
+                WHEN it != floor(it) OR ot != floor(ot) THEN 'non_integer_it_or_ot'
+                WHEN NOT ({cap_predicate}) THEN 'input_above_cap'
+                ELSE 'included'
+            END
+        """
+        stats_row = connection.execute(
+            f"""
+            WITH classified AS (
+                SELECT *, {classification} AS exclusion_reason
+                FROM filtered_token_source_stage
+            )
+            SELECT
+                count(*) AS total_requests,
+                count(*) FILTER (WHERE exclusion_reason = 'included') AS included_requests,
+                count(*) FILTER (WHERE exclusion_reason <> 'included') AS excluded_requests,
+                count(*) FILTER (WHERE exclusion_reason = 'invalid_account') AS invalid_account_requests,
+                count(*) FILTER (WHERE exclusion_reason = 'missing_it_or_ot') AS missing_it_or_ot_requests,
+                count(*) FILTER (WHERE exclusion_reason = 'non_finite_it_or_ot') AS non_finite_it_or_ot_requests,
+                count(*) FILTER (WHERE exclusion_reason = 'negative_it_or_ot') AS negative_it_or_ot_requests,
+                count(*) FILTER (WHERE exclusion_reason = 'non_integer_it_or_ot') AS non_integer_it_or_ot_requests,
+                count(*) FILTER (WHERE exclusion_reason = 'input_above_cap') AS input_above_cap_requests,
+                sum(CAST(it AS DOUBLE)) FILTER (WHERE exclusion_reason = 'included') AS included_it_tokens,
+                sum(CAST(ot AS DOUBLE)) FILTER (WHERE exclusion_reason = 'included') AS included_ot_tokens,
+                sum(CAST(it AS DOUBLE)) FILTER (WHERE exclusion_reason <> 'included' AND {valid_it}) AS excluded_known_valid_it_tokens,
+                sum(CAST(ot AS DOUBLE)) FILTER (WHERE exclusion_reason <> 'included' AND {valid_ot}) AS excluded_known_valid_ot_tokens,
+                count(DISTINCT user_id) FILTER (WHERE exclusion_reason = 'included') AS included_distinct_accounts
+            FROM classified
+            """
+        ).fetchone()
+        stats_columns = [item[0] for item in connection.description]
+        metrics: dict[str, Any] = dict(zip(stats_columns, stats_row))
+        for key, value in list(metrics.items()):
+            if isinstance(value, int):
+                metrics[key] = int(value)
+            elif value is not None:
+                metrics[key] = float(value)
+        if metrics["total_requests"] != metrics["included_requests"] + metrics["excluded_requests"]:
+            raise RuntimeError(f"scenario {scenario_id} request categories did not reconcile")
+
+        output_path = output_directory / f"step_2_deepseek_v3_0324_{scenario_id}_account_minute_tokens.parquet"
+        output_literal = sql_literal(str(output_path))
+        connection.execute(
+            f"""
+            COPY (
+                SELECT
+                    chute_id,
+                    user_id,
+                    rehash_round,
+                    date_trunc('minute', started_at) AS minute_start,
+                    count(*) AS request_count,
+                    sum(CAST(it AS DOUBLE)) AS it_tokens_sum,
+                    sum(CAST(ot AS DOUBLE)) AS ot_tokens_sum,
+                    sum(CAST(ct AS DOUBLE)) AS ct_tokens_sum,
+                    max(CAST(it AS DOUBLE)) AS it_max_valid_request_tokens,
+                    max(CAST(ot AS DOUBLE)) AS ot_max_valid_request_tokens,
+                    count(*) FILTER (WHERE ct IS NOT NULL) AS ct_known_value_requests,
+                    count(*) FILTER (WHERE ct IS NULL) AS ct_missing_value_requests
+                FROM filtered_token_source_stage
+                WHERE {included}
+                GROUP BY chute_id, user_id, rehash_round, date_trunc('minute', started_at)
+                ORDER BY user_id, minute_start
+            ) TO {output_literal} (FORMAT PARQUET, COMPRESSION ZSTD)
+            """
+        )
+
+        derived_row = connection.execute(
+            f"""
+            SELECT
+                count(*) AS account_minute_rows,
+                count(DISTINCT user_id) AS derived_distinct_accounts,
+                count(DISTINCT minute_start) AS nonzero_workload_minutes,
+                sum(request_count) AS derived_included_requests,
+                sum(it_tokens_sum) AS derived_it_tokens,
+                sum(ot_tokens_sum) AS derived_ot_tokens,
+                count(*) FILTER (WHERE ct_tokens_sum IS NULL) AS all_null_ct_account_minutes,
+                sum(ct_known_value_requests) AS derived_ct_known_requests,
+                sum(ct_missing_value_requests) AS derived_ct_missing_requests
+            FROM read_parquet({output_literal})
+            """
+        ).fetchone()
+        derived_columns = [item[0] for item in connection.description]
+        derived = dict(zip(derived_columns, derived_row))
+        for key, value in derived.items():
+            if isinstance(value, int):
+                metrics[key] = int(value)
+            elif value is None:
+                metrics[key] = None
+            else:
+                metrics[key] = float(value)
+        if metrics["derived_included_requests"] != metrics["included_requests"]:
+            raise RuntimeError(f"scenario {scenario_id} source-to-derived request counts disagree")
+        if metrics["derived_distinct_accounts"] != metrics["included_distinct_accounts"]:
+            raise RuntimeError(f"scenario {scenario_id} source-to-derived account counts disagree")
+        for field in ("it", "ot"):
+            source_total = metrics[f"included_{field}_tokens"]
+            derived_total = metrics[f"derived_{field}_tokens"]
+            difference = float(derived_total - source_total)
+            tolerance = max(1e-9, abs(float(source_total)) * 1e-12)
+            metrics[f"{field}_conservation_difference"] = difference
+            metrics[f"{field}_conservation_tolerance"] = tolerance
+            if abs(difference) > tolerance:
+                raise RuntimeError(f"scenario {scenario_id} {field} token conservation failed")
+        if metrics["derived_ct_known_requests"] + metrics["derived_ct_missing_requests"] != metrics["included_requests"]:
+            raise RuntimeError(f"scenario {scenario_id} cached-token counters did not reconcile")
+
+        # Rank every normalized minute, including zero-included-workload minutes.
+        ranked_rows = connection.execute(
+            f"""
+            WITH minute_grid AS (
+                SELECT minute_start
+                FROM generate_series(?::TIMESTAMP, ?::TIMESTAMP - INTERVAL 1 MINUTE, INTERVAL 1 MINUTE)
+                    AS grid(minute_start)
+            ), totals AS (
+                SELECT minute_start, sum(request_count) AS request_count,
+                       sum(it_tokens_sum) AS it_tokens, sum(ot_tokens_sum) AS ot_tokens
+                FROM read_parquet({output_literal})
+                GROUP BY minute_start
+            )
+            SELECT grid.minute_start,
+                   coalesce(totals.request_count, 0) AS request_count,
+                   coalesce(totals.it_tokens, 0.0) AS it_tokens,
+                   coalesce(totals.ot_tokens, 0.0) AS ot_tokens
+            FROM minute_grid AS grid
+            LEFT JOIN totals USING (minute_start)
+            ORDER BY grid.minute_start
+            """,
+            [window_start, window_end],
+        ).fetchall()
+        if len(ranked_rows) != expected_minutes:
+            raise RuntimeError(f"scenario {scenario_id} minute grid has {len(ranked_rows)}, expected {expected_minutes}")
+        minute_values = [
+            {"minute_start": row[0], "request_count": int(row[1]), "it_tokens": float(row[2]), "ot_tokens": float(row[3])}
+            for row in ranked_rows
+        ]
+        rankings = {
+            metric: {
+                item["minute_start"]: index + 1
+                for index, item in enumerate(sorted(minute_values, key=lambda value: (-value[metric], value["minute_start"])))
+            }
+            for metric in ("request_count", "it_tokens", "ot_tokens")
+        }
+        minute_rankings[scenario_id] = rankings
+        top_count = (expected_minutes + 99) // 100
+        for metric in ("request_count", "it_tokens", "ot_tokens"):
+            top = sorted(minute_values, key=lambda value: (-value[metric], value["minute_start"]))[0]
+            metrics[f"peak_{metric}"] = {
+                "minute_start": top["minute_start"].isoformat(sep=" "),
+                "value": top[metric],
+                "rank": 1,
+            }
+            metrics[f"top_one_percent_{metric}_minutes"] = [
+                item["minute_start"].isoformat(sep=" ")
+                for item in sorted(minute_values, key=lambda value: (-value[metric], value["minute_start"]))[:top_count]
+            ]
+
+        concentration_rows = connection.execute(
+            f"""
+            WITH classified AS (
+                SELECT user_id, date_trunc('minute', started_at) AS minute_start, it, ot,
+                       {classification} AS exclusion_reason
+                FROM filtered_token_source_stage
+            ), excluded AS (
+                SELECT * FROM classified
+                WHERE exclusion_reason <> 'included' AND user_id IS NOT NULL AND length(trim(user_id)) > 0
+            ), by_account AS (
+                SELECT user_id, count(*) AS requests
+                FROM excluded GROUP BY user_id ORDER BY requests DESC, user_id ASC LIMIT 10
+            ), by_minute AS (
+                SELECT minute_start, count(*) AS requests
+                FROM excluded GROUP BY minute_start ORDER BY requests DESC, minute_start ASC LIMIT 10
+            )
+            SELECT
+                (SELECT count(*) FROM excluded) AS valid_account_excluded_requests,
+                (SELECT count(DISTINCT user_id) FROM excluded) AS affected_accounts,
+                (SELECT count(DISTINCT minute_start) FROM excluded) AS affected_minutes,
+                (SELECT list(struct_pack(identifier := user_id, requests := requests)) FROM by_account) AS top_accounts,
+                (SELECT list(struct_pack(identifier := minute_start, requests := requests)) FROM by_minute) AS top_minutes
+            """
+        ).fetchone()
+        concentration = {
+            "valid_account_excluded_requests": int(concentration_rows[0]),
+            "affected_accounts": int(concentration_rows[1]),
+            "affected_minutes": int(concentration_rows[2]),
+            "top_accounts": concentration_rows[3] or [],
+            "top_minutes": concentration_rows[4] or [],
+        }
+        for entries in (concentration["top_accounts"], concentration["top_minutes"]):
+            for entry in entries:
+                if isinstance(entry.get("identifier"), datetime):
+                    entry["identifier"] = entry["identifier"].isoformat(sep=" ")
+        metrics["excluded_concentration"] = concentration
+        scenario_results.append(
+            FilteredTokenScenarioResult(
+                scenario_id=scenario_id,
+                input_token_cap=cap,
+                output_path=output_path,
+                metrics=metrics,
+            )
+        )
+
+    primary_id = next(iter(scenario_input_caps))
+    primary_result = next(result for result in scenario_results if result.scenario_id == primary_id)
+    top_count = (expected_minutes + 99) // 100
+    for result in scenario_results:
+        comparison: dict[str, Any] = {"against_primary": result.scenario_id != primary_id}
+        for metric in ("request_count", "it_tokens", "ot_tokens"):
+            primary_top = set(sorted(minute_rankings[primary_id][metric], key=minute_rankings[primary_id][metric].get)[:top_count])
+            scenario_top = set(sorted(minute_rankings[result.scenario_id][metric], key=minute_rankings[result.scenario_id][metric].get)[:top_count])
+            primary_peak = min(minute_rankings[primary_id][metric], key=minute_rankings[primary_id][metric].get)
+            comparison[metric] = {
+                "top_one_percent_overlap_minutes": len(primary_top & scenario_top),
+                "primary_peak_rank_in_scenario": minute_rankings[result.scenario_id][metric][primary_peak],
+                "scenario_peak_rank_in_primary": minute_rankings[primary_id][metric][
+                    min(minute_rankings[result.scenario_id][metric], key=minute_rankings[result.scenario_id][metric].get)
+                ],
+            }
+        result.metrics["minute_ranking_comparison"] = comparison
+    primary_result.metrics["minute_ranking_comparison"]["against_primary"] = False
+
+    return FilteredTokenScenariosResult(
+        offered_demand_path=offered_path,
+        source_metrics=source_metrics,
+        scenarios=tuple(scenario_results),
     )

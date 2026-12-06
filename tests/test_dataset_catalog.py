@@ -11,6 +11,7 @@ import pyarrow.parquet as pq
 import pytest
 
 from src.dataset_catalog import (
+    aggregate_filtered_token_scenarios,
     aggregate_selected_model_account_minutes,
     RemoteParquetMetadataError,
     RemoteParquetMetadata,
@@ -530,3 +531,115 @@ def test_aggregate_selected_model_account_minutes_preserves_sparse_tokens_and_au
     assert output_percentiles.p99 is not None
     assert output_percentiles.p999 is not None
     assert 0.0 <= output_percentiles.p50 <= output_percentiles.p99 <= output_percentiles.p999 <= 5.0
+
+
+def test_aggregate_filtered_token_scenarios_applies_request_level_caps_and_preserves_offered_demand(
+    tmp_path: Path,
+) -> None:
+    """Threshold, missingness, mixed-minute, conservation, and zero-minute coverage."""
+    window_start = datetime(1970, 1, 29)
+    window_end = window_start + timedelta(minutes=3)
+    chute = "selected-model"
+    source = pa.table(
+        {
+            "chute_id": [chute] * 9 + ["other-model"],
+            "user_id": ["a", "a", "a", "a", "a", "a", "b", "b", "", "a"],
+            "rehash_round": pa.array([1] * 10, type=pa.int32()),
+            "started_at": pa.array(
+                [
+                    window_start + timedelta(seconds=1),       # exact 128k boundary
+                    window_start + timedelta(seconds=2),       # exact 131072 boundary
+                    window_start + timedelta(seconds=3),       # just above primary
+                    window_start + timedelta(seconds=4),       # exact 256k boundary
+                    window_start + timedelta(seconds=5),       # above every cap
+                    window_start + timedelta(seconds=6),       # jointly missing tokens
+                    window_start + timedelta(minutes=1),       # ordinary included request
+                    window_start + timedelta(minutes=1, seconds=1),  # fractional input
+                    window_start + timedelta(minutes=1, seconds=2),  # invalid account
+                    window_start + timedelta(minutes=1),
+                ],
+                type=pa.timestamp("us"),
+            ),
+            "it": pa.array(
+                [128000.0, 131072.0, 131073.0, 256000.0, 256001.0, None, 10.0, 1.5, 7.0, 100.0],
+                type=pa.float32(),
+            ),
+            "ot": pa.array([1.0, 2.0, 3.0, 4.0, 5.0, None, 6.0, 7.0, 8.0, 1.0], type=pa.float32()),
+            "ct": pa.array([None] * 10, type=pa.float32()),
+        }
+    )
+    source_path = tmp_path / "source.parquet"
+    pq.write_table(source, source_path)
+    scenarios = {
+        "primary_cap_131072": 131072,
+        "sensitivity_cap_128000": 128000,
+        "sensitivity_cap_163840": 163840,
+        "sensitivity_cap_256000": 256000,
+        "no_cap_reference": None,
+    }
+
+    result = aggregate_filtered_token_scenarios(
+        str(source_path),
+        chute,
+        window_start,
+        window_end,
+        1,
+        scenarios,
+        tmp_path / "derivatives",
+        duckdb.connect(),
+    )
+
+    # Offered demand preserves the six jointly-valid source rows, one jointly
+    # missing row, one fractional-token row, and one blank-account row.
+    assert result.source_metrics["offered_requests"] == 9
+    assert result.source_metrics["valid_account_offered_requests"] == 8
+    assert result.source_metrics["invalid_account_offered_requests"] == 1
+    assert result.source_metrics["both_it_ot_missing_requests"] == 1
+    assert result.source_metrics["it_only_missing_requests"] == 0
+    assert result.source_metrics["ot_only_missing_requests"] == 0
+    assert result.source_metrics["ct_missing_requests"] == 9
+    offered_rows = pq.read_table(result.offered_demand_path).to_pylist()
+    assert sum(row["offered_request_count"] for row in offered_rows) == 8
+
+    by_scenario = {item.scenario_id: item for item in result.scenarios}
+    expected_included = {
+        "primary_cap_131072": 3,
+        "sensitivity_cap_128000": 2,
+        "sensitivity_cap_163840": 4,
+        "sensitivity_cap_256000": 5,
+        "no_cap_reference": 6,
+    }
+    for scenario_id, expected in expected_included.items():
+        metrics = by_scenario[scenario_id].metrics
+        assert metrics["included_requests"] == expected
+        assert metrics["derived_included_requests"] == expected
+        assert metrics["total_requests"] == 9
+        assert metrics["included_requests"] + metrics["excluded_requests"] == 9
+        assert metrics["missing_it_or_ot_requests"] == 1
+        assert metrics["non_integer_it_or_ot_requests"] == 1
+        assert metrics["invalid_account_requests"] == 1
+        assert metrics["it_conservation_difference"] == pytest.approx(0.0)
+        assert metrics["ot_conservation_difference"] == pytest.approx(0.0)
+        assert metrics["derived_ct_known_requests"] == 0
+        assert metrics["derived_ct_missing_requests"] == expected
+        assert metrics["all_null_ct_account_minutes"] == metrics["account_minute_rows"]
+        assert len(metrics["top_one_percent_request_count_minutes"]) == 1
+        assert by_scenario[scenario_id].output_path.is_file()
+
+    primary = by_scenario["primary_cap_131072"]
+    assert primary.metrics["input_above_cap_requests"] == 3
+    primary_rows = pq.read_table(primary.output_path).to_pylist()
+    primary_a_minute = next(row for row in primary_rows if row["user_id"] == "a")
+    # The three cap-excluded/missing records in account a's minute do not erase
+    # the two individually valid boundary requests in that same minute.
+    assert primary_a_minute["request_count"] == 2
+    assert primary_a_minute["it_tokens_sum"] == 259072.0
+    assert primary_a_minute["ot_tokens_sum"] == 3.0
+    assert primary_a_minute["ct_tokens_sum"] is None
+    assert primary_a_minute["it_max_valid_request_tokens"] == 131072.0
+
+    assert by_scenario["sensitivity_cap_128000"].metrics["input_above_cap_requests"] == 4
+    assert by_scenario["sensitivity_cap_163840"].metrics["input_above_cap_requests"] == 2
+    assert by_scenario["sensitivity_cap_256000"].metrics["input_above_cap_requests"] == 1
+    assert by_scenario["no_cap_reference"].metrics["input_above_cap_requests"] == 0
+    assert by_scenario["no_cap_reference"].metrics["minute_ranking_comparison"]["it_tokens"]["top_one_percent_overlap_minutes"] == 1

@@ -1,0 +1,27 @@
+{
+  "dataset_repository": "harvardMadsys/chutes_metadata",
+  "dataset_revision": "85722e694bf7bb8a5a5ccdf70424fa5998372467",
+  "source_artifact": "outputs/step_2_deepseek_v3_0324_request_level_source.parquet",
+  "source_sha256": "332c3f3c23ce4198ea9680bcc34776e9fdb6a0acc7b43eb0e0ab85608dae0243",
+  "chute_id": "154ad01c-a431-5744-83c8-651215124360",
+  "rehash_round": 1,
+  "window_start_inclusive": "1970-01-29 00:00:00",
+  "window_end_exclusive": "1970-02-12 00:00:00",
+  "expected_requests": 103445671,
+  "expected_distinct_valid_accounts": 64007,
+  "scenario_input_caps": {
+    "primary_cap_131072": 131072,
+    "sensitivity_cap_128000": 128000,
+    "sensitivity_cap_163840": 163840,
+    "sensitivity_cap_256000": 256000,
+    "no_cap_reference": null
+  },
+  "recorded_token_inclusion": "valid nonblank account AND it/ot each non-null, finite, non-negative, integer-valued; scenario cap applies to it only",
+  "not_inclusion_filters": ["ct", "ttft", "completed_at"],
+  "arrival_minute_attribution": "date_trunc('minute', started_at); arriving-work proxy only",
+  "source_scan_strategy": "one immutable-source projection into a local DuckDB temporary stage; sequential scenario aggregation from the local stage avoids a fivefold raw-source scan and a fivefold exploded intermediate",
+  "duckdb_memory_limit": "2GB",
+  "duckdb_threads": 1,
+  "temporary_disk_limit": "30GB",
+  "conservative_peak_scratch_reservation_bytes": 32212254720
+}
