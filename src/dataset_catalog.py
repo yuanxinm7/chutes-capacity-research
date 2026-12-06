@@ -1545,6 +1545,72 @@ def rotate_account_minute_derivative(
     )
 
 
+APPROVED_ROTATION_EXPERIMENTS = ("whole_day", "top10_fixed", "random_minute", "within_week")
+
+
+def compute_account_rotation_draw(
+    derivative_path: str,
+    window_start: datetime,
+    window_end: datetime,
+    connection: object,
+    *,
+    summary: AccountMinuteDerivativeSummary,
+    account_order: Sequence[str],
+    top_input_accounts: Sequence[str],
+    master_seed: int,
+    draw_index: int,
+    day_minutes: int = 1_440,
+) -> tuple[RandomizationDraw, ...]:
+    """Compute every approved experiment vector for exactly one draw.
+
+    The result depends only on the derivative, window, account order, fixed
+    top-ten set, ``master_seed``, and ``draw_index``.  It never depends on which
+    other draws were computed earlier, so draws may be run, resumed, or
+    recomputed in any order.
+    """
+    total_minutes = int((window_end - window_start).total_seconds() // 60)
+    if total_minutes != day_minutes * 14:
+        raise ValueError("the approved initial design requires exactly fourteen complete days")
+    offsets = make_account_rotation_offsets(
+        account_order,
+        master_seed=master_seed,
+        draw_index=draw_index,
+        day_minutes=day_minutes,
+        days=14,
+    )
+    records: list[RandomizationDraw] = []
+    for experiment in APPROVED_ROTATION_EXPERIMENTS:
+        vector = rotate_account_minute_derivative(
+            derivative_path,
+            window_start,
+            window_end,
+            offsets,
+            experiment,
+            connection,
+            day_minutes=day_minutes,
+            top_fixed_accounts=top_input_accounts if experiment == "top10_fixed" else (),
+        )
+        metrics = _vector_metrics(vector)
+        if (
+            metrics["request_count_total"] != summary.request_count
+            or metrics["input_tokens_total"] != summary.input_tokens
+            or metrics["output_tokens_total"] != summary.output_tokens
+        ):
+            raise RuntimeError(f"{experiment} draw {draw_index} failed global conservation")
+        records.append(RandomizationDraw(experiment, draw_index, "full", vector, metrics))
+        if experiment == "within_week":
+            half = total_minutes // 2
+            for period, start, end in (("first_half", 0, half), ("second_half", half, total_minutes)):
+                half_vector = MinuteDemandVector(
+                    minute_starts=vector.minute_starts[start:end],
+                    request_counts=vector.request_counts[start:end],
+                    input_tokens=vector.input_tokens[start:end],
+                    output_tokens=vector.output_tokens[start:end],
+                )
+                records.append(RandomizationDraw(experiment, draw_index, period, half_vector, _vector_metrics(half_vector)))
+    return tuple(records)
+
+
 def run_account_rotation_draws(
     derivative_path: str,
     window_start: datetime,
@@ -1559,47 +1625,22 @@ def run_account_rotation_draws(
     if draw_count <= 0:
         raise ValueError("draw_count must be positive")
     summary, account_order, top_input_accounts = summarize_account_minute_derivative(derivative_path, connection)
-    total_minutes = int((window_end - window_start).total_seconds() // 60)
-    if total_minutes != day_minutes * 14:
-        raise ValueError("the approved initial design requires exactly fourteen complete days")
     records: list[RandomizationDraw] = []
     for draw_index in range(draw_count):
-        offsets = make_account_rotation_offsets(
-            account_order,
-            master_seed=master_seed,
-            draw_index=draw_index,
-            day_minutes=day_minutes,
-            days=14,
-        )
-        for experiment in ("whole_day", "top10_fixed", "random_minute", "within_week"):
-            vector = rotate_account_minute_derivative(
+        records.extend(
+            compute_account_rotation_draw(
                 derivative_path,
                 window_start,
                 window_end,
-                offsets,
-                experiment,
                 connection,
+                summary=summary,
+                account_order=account_order,
+                top_input_accounts=top_input_accounts,
+                master_seed=master_seed,
+                draw_index=draw_index,
                 day_minutes=day_minutes,
-                top_fixed_accounts=top_input_accounts if experiment == "top10_fixed" else (),
             )
-            metrics = _vector_metrics(vector)
-            if (
-                metrics["request_count_total"] != summary.request_count
-                or metrics["input_tokens_total"] != summary.input_tokens
-                or metrics["output_tokens_total"] != summary.output_tokens
-            ):
-                raise RuntimeError(f"{experiment} draw {draw_index} failed global conservation")
-            records.append(RandomizationDraw(experiment, draw_index, "full", vector, metrics))
-            if experiment == "within_week":
-                half = total_minutes // 2
-                for period, start, end in (("first_half", 0, half), ("second_half", half, total_minutes)):
-                    half_vector = MinuteDemandVector(
-                        minute_starts=vector.minute_starts[start:end],
-                        request_counts=vector.request_counts[start:end],
-                        input_tokens=vector.input_tokens[start:end],
-                        output_tokens=vector.output_tokens[start:end],
-                    )
-                    records.append(RandomizationDraw(experiment, draw_index, period, half_vector, _vector_metrics(half_vector)))
+        )
     return AccountRotationRun(
         derivative_summary=summary,
         top_input_accounts=top_input_accounts,

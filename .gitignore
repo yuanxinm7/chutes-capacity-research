@@ -12,3 +12,6 @@ data/processed/
 outputs/*.json
 recovery/
 reference/
+
+# Step 3 checkpointed run directories (empirical artifacts, status, logs)
+outputs/step_3_runs/
