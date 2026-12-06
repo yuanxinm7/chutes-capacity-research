@@ -74,6 +74,49 @@ Primary sources: [Nodus report](https://research.nodus-compute.ai/elastic-gpu-po
 [Cerbrec companion](https://www.cerbrec.com/technical-white-paper/sizing-multi-site-capacity), and
 [OCP white paper PDF](https://www.opencompute.org/wp-content/uploads/2026/12/GPU-Overprovisioning-in-AI-Infrastructure-OCP-White-Paper-v0.9.0-FINAL.pdf).
 
+### New — SemiAnalysis contract and supply commentary (reviewed December 5, 2026)
+
+SemiAnalysis, “No Red Flags: Jensen Is Back, But Things Have Changed”
+(December 4, 2026) is a **New** source relative to the previously reviewed
+SemiAnalysis pieces in `reference/chutes-project.md`. Only its free section was
+reviewed. It is industry commentary drawing partly on SemiAnalysis's proprietary
+models and deal tracking, not a reproducible empirical study of provider
+workloads or contracts.
+
+The article states that first-party Z.ai and MiniMax API traffic can be routed to
+American inference providers, and characterizes the arrangement as providers
+paying the model company a 20–30% licensing/royalty fee to host weights and
+receive a base load of request traffic. This is evidence that the provider and
+model company can share commercial value/risk differently from a pure
+pay-per-use endpoint. It is **not** evidence of a guaranteed minimum load: the
+article says “receive,” discloses neither base-load size nor contract terms, and
+says nothing about demand spikes or reserve GPUs. Treat the arrangement as an
+unverified commercial characterization, not an input to the project’s cost
+allocation model.
+
+The same article explicitly presents a DeepSeek revenue-per-chip comparison as
+assuming 60% utilization. This is an additional example of the flat,
+unmeasured utilization assumptions already catalogued in the existing review;
+it does not measure demand headroom. It also reports that its proprietary AI
+Cloud & TCO Model tracks 400+ neoclouds and 900+ neolabs and attributes more
+than $12.58B of tracked AI-cloud business delays/cancellations to the new
+guidance. Those counts and the dollar figure are SemiAnalysis claims from
+proprietary tracking, not independently auditable evidence in the article.
+
+The free section describes the BIS IFR and discusses prospective RASA and MATCH
+policy changes. It contains no local-moratorium discussion and does not itself
+establish that installed compute will become more valuable. The possible claim
+that a tighter supply environment makes idle reserve more expensive is **our
+interpretation**, not SemiAnalysis's measured result, and is not adopted as a
+research assumption or methodological change. The source neither challenges
+nor establishes the project’s account-alignment contribution; its relevance is
+limited to context on utilization assumptions and contractual allocation of
+idle-capacity risk.
+
+Citation and URL: Jordan Nanos, Dylan Patel, Simi Sherman, et al., “No Red
+Flags: Jensen Is Back, But Things Have Changed,” SemiAnalysis, December 4,
+2026; [free section reviewed December 5, 2026](https://newsletter.semianalysis.com/p/no-red-flags-jensen-is-back-but-things).
+
 ## Positioning and threats to originality
 
 The defensible claim is **not** “the first work to study correlated inference
