@@ -417,3 +417,72 @@ Success means `run_complete_verified: true` and `verified_rejected_draws` empty.
 - The implementation fingerprint covers draw-determining functions, not every transitive dependency; library versions are separately pinned in identity.
 - Self-monitoring cannot report after an external kill; the hard watchdog cannot write a structured error report; sampled peaks can miss spikes.
 - A full-length real run has not been executed; real per-draw runtime, peak RSS, and scratch use will be measured only when approved.
+
+## Step 3c: initial 100-draw empirical randomization, seed 42 (December 6, 2026)
+
+- **Scope (approved):** 100 draws of each of the four approved experiments on the immutable primary `it <= 131072` derivative, master seed `42` (chosen arbitrarily in advance by the user, independently of the pilot). No deferred robustness method, remote access, request-level-source access, filtering rerun, cache estimate, throughput study, or GPU-capacity calculation. The five-draw pilot (seed `20261205`) is preserved unchanged and is **not** combined with this run.
+- **Preflight:** derivative SHA-256 `5fe7a634…e91` rechecked. Exact summary: 63,883 accounts, 50,003,370 sparse account-minutes, 98,760,905 requests, 730,946,724,549 input tokens, 40,476,160,011 output tokens. Every minute is inside the window, no request count is non-positive, and account-minute keys are unique. The top ten matched the pilot list. Resources: 200 GiB free disk, 5.4 GiB available memory of 16 GiB. The laptop was first at 5% battery; the launch waited until it was on AC power.
+- **Execution:** detached with `nohup caffeinate -i …` per Step 3b, into Git-excluded [full_100_seed42_20261206](/Users/yuanxinma/Documents/chutes-capacity-research/outputs/step_3_runs/full_100_seed42_20261206).
+  - Session `20261206T082726Z-d2a93e61`, PID 26235: one session, no interruption, resume, quarantine, failure report, or crash traceback.
+  - Wall time 9 min 2 s (08:27:26–08:36:28Z); mean 5.25 s per draw (compute 5.09 s mean, 5.34 s max).
+  - Measured whole-process lifetime peak RSS (`ru_maxrss`) was 2,376,318,976 bytes (2.21 GiB); the sampled peak RSS was 2,358,149,120 bytes. Sampled DuckDB temp-directory size stayed 0 bytes at 1-second sampling (no observed spill; short spills could be missed). This is well inside the 30 GB temporary-disk planning limit.
+  - The draws occupy 132 MB.
+- **Provenance:** run identity SHA-256 `7b39ba269bd83a310e356f6041e500419976ed4e76fb5085d566a6c56da7e688` (`run_identity.json`); implementation fingerprint `da7e62d50eca39a74ce2d3d5685e923e2fadb9ed1097156adb8b7a0ccb12b9e8` (matches the code at commit `82ae8c4`); `run_manifest.json` SHA-256 `fd75647c0f2bbac2c9fee8ebcba1e5404cb21092b4917f722b5c1acb6c3e1914`, bound by `RUN_COMPLETE.json` (SHA-256 `075f3173ddd893f7e359c66de41ea166af09baf00453e96dd6b426243d198573`). Per-draw file checksums are in each `COMPLETE.json` and the manifest.
+
+### Final validation (all passed)
+
+- [analyze_step_3_randomization.py](/Users/yuanxinma/Documents/chutes-capacity-research/scripts/analyze_step_3_randomization.py) re-verified all 100 checkpoints from disk (markers, checksums, schemas, statistics recomputed from saved vectors). It found exactly 600 unique experiment/draw/period groups (no missing or duplicate) and complete minute grids including the seven zero-workload minutes. Other checks, each with zero failures:
+  - exact global request, input, and output conservation for all 400 full vectors;
+  - exact within-week half recombination;
+  - p99 equal to an independent NumPy order statistic, with at most 201/100 strict exceedances and p99 the minimal such value (ties included);
+  - an exact matched-draw identity for all 100 draws: whole-day minus top-10-fixed equals the top-ten accounts' rotated minus real vectors, computed from a top-ten-only extract;
+  - byte-identical independent recomputation of draws 0, 49, and 99 (all four experiments, including the coupled random-minute offsets);
+  - top-ten identities, master seed, account count, derivative checksum, and implementation fingerprint.
+- The real workload vectors were formed through the same rotation code with all offsets zero; the whole-day and within-week paths gave identical vectors. Analysis took 49 s; process peak RSS was about 2.34 GB.
+- **Analysis artifacts (Git-excluded, under `analysis/`; checksums in `analysis_manifest.json`):**
+  - Data: `real_minute_vectors.parquet` (`e7d8f56c…72ed`), `all_draw_statistics.parquet` (`33d43818…b37b`), `results.json`.
+  - Tables: `summary_by_experiment.csv`, `paired_contrasts.csv`, `convergence_path.csv`, `result_tables.md`.
+  - Figures: `figure_p99_distribution.png`, `figure_max_distribution.png`, `figure_convergence_p99.png`, `figure_within_week_halves_p99.png`.
+  - All shifted aggregate minute vectors are preserved in the per-draw checkpoints for later capacity modeling.
+
+### Results (descriptive counterfactual contrasts; millions of tokens per minute)
+
+Definitions: reduction % = 100 × (real − mean shifted) / real; excess % = 100 × (real − mean shifted) / mean shifted. P5/P95 are order statistics `x_(ceil(q n))`. MCSE = s/√100.
+
+| Experiment | Quantity | Real p99 | Shifted p99 mean (median; SD; P5–P95; MCSE) | Real − mean | Reduction % | Excess % | Real max | Shifted max mean (SD) | Max reduction % / excess % |
+|---|---|---:|---|---:|---:|---:|---:|---|---|
+| Whole-day (primary) | input | 50.807 | 40.782 (40.756; 0.138; 40.594–41.047; 0.014) | 10.024 | 19.73 | 24.58 | 55.846 | 43.727 (0.655) | 21.70 / 27.72 |
+| Top-10 fixed | input | 50.807 | 40.924 (40.920; 0.133; 40.709–41.152; 0.013) | 9.883 | 19.45 | 24.15 | 55.846 | 43.689 (0.568) | 21.77 / 27.83 |
+| Random-minute | input | 50.807 | 38.908 (38.872; 0.151; 38.709–39.140; 0.015) | 11.899 | 23.42 | 30.58 | 55.846 | 41.657 (0.604) | 25.41 / 34.06 |
+| Within-week (14 d) | input | 50.807 | 44.959 (44.944; 0.133; 44.782–45.203; 0.013) | 5.847 | 11.51 | 13.01 | 55.846 | 48.009 (0.609) | 14.03 / 16.32 |
+| Whole-day (primary) | output | 2.860 | 2.269 (2.263; 0.046; 2.209–2.340; 0.005) | 0.591 | 20.66 | 26.03 | 3.165 | 2.471 (0.072) | 21.94 / 28.11 |
+| Top-10 fixed | output | 2.860 | 2.270 (2.266; 0.044; 2.211–2.340; 0.004) | 0.590 | 20.62 | 25.98 | 3.165 | 2.476 (0.074) | 21.79 / 27.86 |
+| Random-minute | output | 2.860 | 2.252 (2.243; 0.041; 2.207–2.310; 0.004) | 0.607 | 21.24 | 26.97 | 3.165 | 2.466 (0.067) | 22.09 / 28.35 |
+| Within-week (14 d) | output | 2.860 | 2.619 (2.614; 0.030; 2.582–2.672; 0.003) | 0.241 | 8.42 | 9.19 | 3.165 | 2.800 (0.052) | 11.55 / 13.05 |
+
+Within-week halves (real vs. shifted mean p99): input days 0–6 38.360 vs 36.273 (reduction 5.44%, excess 5.75%); days 7–13 51.861 vs 45.407 (12.44% / 14.21%). Output days 0–6 2.121 vs 1.849 (12.80% / 14.68%); days 7–13 2.898 vs 2.645 (8.70% / 9.53%). Request counts are in `result_tables.md`; real maximum requests (11,419) is 98.9% above the whole-day shifted mean maximum (5,741), versus a 28.5% p99 excess, indicating an isolated request-count spike.
+
+Matched per-draw paired differences (mean ± MCSE; draws with positive difference):
+
+| Contrast | Pairing | Input p99 | Input max | Output p99 | Output max |
+|---|---|---|---|---|---|
+| top-10 fixed − whole-day | matched | +0.142 ± 0.019 (80/100) | −0.039 ± 0.089 (52/100) | +0.001 ± 0.001 (55/100) | +0.005 ± 0.005 (49/100) |
+| whole-day − random-minute | coupled | +1.874 ± 0.012 (100/100) | +2.070 ± 0.094 (98/100) | +0.017 ± 0.002 (75/100) | +0.005 ± 0.007 (55/100) |
+| within-week − whole-day | unmatched (index-paired only) | +4.177 ± 0.019 (100/100) | +4.282 ± 0.087 (100/100) | +0.350 ± 0.005 (100/100) | +0.329 ± 0.009 (100/100) |
+
+### Interpretation (descriptive only)
+
+- **Primary whole-day rotation:** no shifted draw in any experiment reached the real p99 or maximum, for any quantity or period. Real input p99 is 24.6% above the shifted mean (19.7% reduction relative to real); output 26.0% (20.7%). Maxima show slightly larger contrasts. These are real-versus-counterfactual contrasts that include trend and normalized-day-phase displacement (Assumption: whole-day shifts disrupt weekly phase/trend); they are not causal estimates of coincident bursts.
+- **Top ten held fixed:** the contrast is essentially unchanged. Input p99 shifted demand rises 0.142M (about 1.4% of the 10.02M gap; 80/100 draws positive). Other paired differences are indistinguishable from zero at this Monte Carlo precision. The aggregate contrast is therefore not mainly attributable to the ten largest input accounts' own timing; this does not isolate their interactions with other accounts.
+- **Additionally disrupting time-of-day (random-minute):** input p99 falls a further 1.874M in every draw, raising the gap from 10.02M to 11.90M. For output the increment is only 0.017M (75/100 draws), and maxima change negligibly. Shared time-of-day alignment matters materially for input-token peaks but little for output.
+- **Preserving each account's weekly totals (within-week):** the contrast persists but is smaller. Input p99 excess is 13.0% (58% of the primary gap) and output 9.2% (41%). The remainder of the primary contrast is associated with moving workload between the two normalized weeks, consistent with the documented between-week growth. This within-week − whole-day difference is not from matched draws.
+- **Weekly versus combined:** half recombination is exact. The full-window within-week p99 (44.96M input) is close to the second-half value (45.41M), and the full and second-half maxima coincide in both real and shifted data, because the busiest minutes fall mainly in the higher-demand second week. Both halves show positive contrasts. For input the second half's is larger (14.2% vs 5.8% excess); for output the first half's is larger (14.7% vs 9.5%).
+- **Input versus output:** whole-day relative contrasts are similar (about 25–26% p99 excess). Input is more sensitive to time-of-day disruption and retains more of the contrast under within-week rotation.
+
+### Convergence and stability (documented rule applied unchanged)
+
+- Mean component: from 75 to 100 draws, every Monte Carlo mean (p99 and max, all experiments, periods, and quantities) changed by at most 0.21% (≤ 0.07% for the primary input/output p99). This is well within 1%. Running means at 25/50/75/100 draws are in `result_tables.md` and `figure_convergence_p99.png`; e.g., primary input p99 is 40.809 / 40.793 / 40.796 / 40.782.
+- SE component: the documented rule also requires the standard error `s/√n` to change by at most 10%. It was met in only 2 of 24 token rows (5 of 36 including requests), so **under the literal predeclared rule, 100 draws are not declared converged**.
+- This SE outcome is largely mechanical. If the SD were unchanged, `s/√n` alone changes by √(100/75) − 1 = 15.47% between 75 and 100 draws, so the criterion fails by construction unless the SD happens to fall. This was identified and tested (`tests/test_rotation_analysis.py`) before the run's results were available. The observed SD changes were mostly below 10%.
+- No criterion, seed, or method has been changed. The literal rule says to add batches of 100. At 200 draws the n-only SE change from 175 to 200 is about 6.9%, so a second batch would likely satisfy it, at about 9 minutes of compute. The alternative is a user decision to amend the SE component (e.g., to SD stability). Either requires approval.
+- **Uncertainty types:** Monte Carlo standard errors (≤ 0.07 M tokens/min for any mean) describe only randomization precision. They say nothing about uncertainty from future traffic, alternative 14-day windows or models, the token cap, the arrival-minute proxy, the null `ct` field, or the choice of counterfactual. The real values come from one observed window.
