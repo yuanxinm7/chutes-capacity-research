@@ -72,6 +72,11 @@ GIB = 2**30
 # and its identity can never be combined with a research run (the runner rejects mismatched identities).
 PILOT_SEED_OFFSET = 1_000_000
 ESTIMATED_OUTPUT_BYTES_PER_DRAW = 10 * 10**6
+# Projected DuckDB temp use.  B3b measured a setup-phase (identity build) peak of 1.21 GB
+# (full 42-day window; 0.54 GB W1, 0 W2) and no temp use during draws, so the fixed
+# planning estimate is that observed peak rounded up (it replaced the 0.27 GB engine default).
+# It is compared with the unchanged 27 GB review threshold; the 30 GB DuckDB limit is unchanged.
+PROJECTED_TEMP_FIXED_BYTES = int(1.25 * 10**9)
 
 
 def sources_for(blocks: tuple[str, ...], b2_run: Path = B2_RUN) -> er.SourceFiles:
@@ -172,7 +177,7 @@ def main(argv: list[str] | None = None) -> int:
         spec = pilot_spec(spec)
     sources = sources_for(blocks)
     arguments.run_dir.mkdir(parents=True, exist_ok=True)
-    engine = er.ExpandedRotationEngine(spec, sources)
+    engine = er.ExpandedRotationEngine(spec, sources, projected_temp_fixed_bytes=PROJECTED_TEMP_FIXED_BYTES)
     config = build_config(spec, sources, arguments.run_dir, arguments.target_draws, arguments.per_draw_hard_timeout_seconds)
     result = er.run(engine, config, arguments.run_dir, target_draws=arguments.target_draws,
                     max_new_draws=arguments.max_new_draws)

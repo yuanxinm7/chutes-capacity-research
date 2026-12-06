@@ -2368,3 +2368,19 @@ Every check passed: W2 27, W1 29, full_42d 33. The validator took 2.2, 6.8 and 1
 - The projected-temp coefficient does not model identity-stage temp, which was observed at up to 1.2 GB.
 - Aggregate-level checks cannot independently establish per-account properties for all accounts.
 - All interpretation constraints from B3a still apply.
+
+## Step 5 B3c: research-seed randomization (December 6, 2026; approved; in progress)
+
+### Reproducibility tooling preserved before the research runs
+
+- **Independent validator** (`src/b3_validation.py`, CLI `scripts/validate_step_5_b3_run.py`). Generalized from the Git-excluded B3b pilot validator to research seeds and any draw count; no machine-specific paths or outputs.
+  - Invocation: `.venv/bin/python scripts/validate_step_5_b3_run.py --window w2 --run-dir outputs/step_5_round2_b3/<name> --draws 100 --reproduce-draws 0 99`. Add `--pilot` for pilot seeds. The report goes to `<run-dir>/independent_validation.json` (or `--output`).
+  - Reference: the B2 minute grids and B2 diagnostics (different code from the same derivatives).
+  - Every check records its basis: `identity`, `runner_verification`, `saved_vectors_vs_reference`, `independent_statistics`, `saved_vectors_vs_independent_subset_rotation`, or `algorithm_and_synthetic_tests`.
+  - **Directly verified from saved vectors:** real vectors equal the B2 grid; zero-demand minutes; global request, token, offered and missing-token totals; complete minute grids and experiment–draw–period coverage; p99/max/totals recomputed in numpy; weekly totals; the exact transition day and pre/post interval totals; and, using an independent numpy rotation of the small row sets that should explain each difference, shared offered/filtered offsets, matched 131072/163840 offsets, top-10-fixed and dominant-fixed behavior.
+  - **Established only by the algorithm and synthetic tests:** per-account conservation for all accounts, and no account-minute row crossing a week or regime boundary.
+  - `--reproduce-draws` recomputes selected draws from scratch through the approved runner and requires byte-identical checkpoint files.
+  - Re-run read-only on the three B3b pilot runs (reports written outside the pilot directories): all passed, with the same subset sizes as the pilot tool (residual requests 12,545, 30,296 and 75,044).
+- **External sampler** (`src/process_sampler.py`, `python -m src.process_sampler <pid> <run_dir> <out_csv> [interval]`), with `summarize()` for peaks and minima.
+- **Temp planning estimate:** the launcher now passes a fixed projected-temp estimate of 1.25 GB (the observed 1.21 GB setup-phase peak, rounded up) instead of the 0.27 GB engine default. The 27 GB review threshold, 30 GB limit and all other safeguards are unchanged. The engine module is unchanged (fingerprint `7fd8bbb4…`); the round-1 fingerprint `da7e62d5…b9e8` is unchanged.
+- **Tests:** `tests/test_b3_validation.py` (5 synthetic tests, including that wrong offsets fail only the subset-rotation checks). Full suite 97 passed.
