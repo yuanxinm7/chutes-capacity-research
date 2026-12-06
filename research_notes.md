@@ -3187,3 +3187,123 @@ A contrast between the candidates cannot be attributed to any single factor.
   - Round 3 gives a same-chute comparison with the original workload.
   - Round 4 gives a contrasting invocation-concentration profile: about 223.1 effective accounts vs 23.1 in round 3, from the Gate B seven-day screen. These are invocation-count diversity statistics, not token-demand or GPU-work diversity.
   - The rounds stay separate identity spaces. Results must never be linked or pooled at the account level.
+
+## Step 6 Gate D: filtering, diagnostics and 100-draw replication of the Gate C candidates (December 6, 2026; approved; awaiting review)
+
+Scope as approved: R3 = DeepSeek-V3-0324, chute `154ad01c-…`, round 3, normalized [1970-06-21, 1970-07-05), seed 5301; R4 = DeepSeek-V3-0324-TEE, chute `0df3133d-…`, round 4, [1970-09-20, 1970-10-04), seed 5401. Local only; no remote access; no round-1/round-2 request-level source was read; accounts are never matched across rounds (identifiers `u3_*`/`u4_*` are used only inside their own window). R4 remains exploratory recorded-token evidence: Kat's chute-page observation is recorded as reported, not verified; model revision, FP8, TEE/attestation, GPU, engine, context-length enforcement and historical-vs-current configuration are unresolved. Nothing below is a TEE-vs-GPU comparison or evidence of TEE overhead. Caps (131072 primary, 163840 sensitivity) are prespecified comparative definitions for R4, not documented historical limits.
+
+Code: `src/gate_d.py` (provenance, preservation, B2 configuration), `src/gate_d_reports.py` (exact concentration, conservation, predeclared rule; pure functions), `src/gate_d_diagnostics.py` (DuckDB diagnostics), `scripts/run_gate_d.py` (`verify`, `filter`, `status`, `conservation`, `diagnostics`, `cross-round`), `scripts/run_gate_d_randomization.py` (`describe`, `run`, `status`, `validate`, `analyze`), `tests/test_gate_d.py` (10 synthetic tests). Outputs (Git-excluded) under `outputs/step_6_gate_d/`.
+
+### Provenance and preservation (`outputs/step_6_gate_d/provenance.json`, sha256 `1d273bdb…`)
+
+- Both candidates passed every check (R3 24, R4 25): locked plan identity (`8f3bf6e2…`, `a0c02e65…`); `DATASET_COMPLETE.json` (`96e5c109…`, `c4d45374…`), its plan, window, totals, zero invalid accounts and 14 fully covered days; re-hashed block sources equal to the approved checksums, completion records and manifests; exact row counts (R3 13,392,992 + 12,904,201 = 26,297,193; R4 6,888,313 + 7,091,545 = 13,979,858); the 12-field schema; zero wrong-chute, wrong-round and outside-block rows; contiguous non-overlapping blocks; passed first-week Gate B reconciliation; the recorded R4 service-characterization decision; and full-window distinct valid accounts recomputed in one `COUNT DISTINCT` (R3 15,808; R4 14,939; invocation IDs unique).
+- All 3,113 files in the pre-acquisition preservation snapshot are present and unchanged: 3,082 re-hashed; 31 files under the round-1/round-2 request-level source paths were compared by size only because the authorization forbids rereading them.
+
+### Filtering (unchanged B2 implementation; `outputs/step_6_gate_d/filtering/round_{3,4}/`)
+
+- `run_b2` was reused unchanged through a configuration wrapper (`gate_d.build_b2_config`): 7-day blocks, both caps, sequential R3 then R4, all B2 safeguards (AC power, ≥2.5 GiB available, pressure, disk, duplicate processes, DuckDB 2 GB / 1 thread, RSS 4/6 GiB, 30 GB temp, 27 GB subdivision review, durable checkpoints). The B2 run-identity `kind` label still says "round2" because the module is unchanged; `rehash_round` and `chute_id` identify each candidate. Each block took ≈14–22 s; peak RSS 2.43 GB (R3) and 2.30 GB (R4); peak DuckDB temp 0.88 GB; no stop, quarantine or restart. Swap was high (≈7 GB, recorded only); pressure level 2.
+- **Exact conservation** (`reports/round_{3,4}_conservation.json`; every check passed): blocks and days sum exactly to 14-day totals; included + excluded = offered under both caps; distinct counts come from the combined files (never summed); p99 indices 9,980 (7 days) and 19,959 (14 days).
+
+| | R3 | R4 |
+|---|---:|---:|
+| Offered requests / distinct offered accounts | 26,297,193 / 15,808 | 13,979,858 / 14,939 |
+| Excluded: missing it or ot (joint) | 1,153,061 | 87,136 |
+| Excluded: input above 131072 / above 163840 | 5,233 / 553 | 2,136 / 297 |
+| Other exclusion reasons (invalid account, non-finite, negative, non-integer) | 0 | 0 |
+| Included requests, primary / sensitivity | 25,138,899 / 25,143,579 | 13,890,586 / 13,892,425 |
+| Eligible accounts, primary / sensitivity (accounts with no eligible workload) | 15,791 / 15,792 (17 / 16) | 14,932 / 14,936 (7 / 3) |
+| Sparse account-minute rows, primary / sensitivity | 13,374,889 / 13,378,529 | 10,516,873 / 10,518,507 |
+| Primary included it / ot tokens | 251,562,343,213 / 8,714,211,285 | 150,857,800,548 / 4,961,317,177 |
+| Zero-offered minutes / zero-included minutes (both caps) | 0 / 0 | 0 / 0 |
+| Primary minute p99 / max: it | 15,939,230 / 18,430,050 | 10,057,404 / 11,032,892 |
+| Primary minute p99 / max: ot | 527,251 / 642,166 | 314,152 / 343,346 |
+
+### Predeclared discontinuity / anomaly rule (fixed in code before any Gate D diagnostic was viewed)
+
+`gate_d_reports.RULE`: a flag is raised by any consecutive-day ratio of distinct offered accounts or primary included it outside [0.5, 2]; a second-half/first-half distinct-account ratio outside [0.67, 1.5]; an absolute day-over-day change >0.25 in the largest account's primary-it share; a 24-h-after / 24-h-before mean hourly distinct-account ratio outside [0.5, 2] at any hour boundary; an absolute day-over-day change >0.10 in the jointly-missing rate (anomaly); a zero-offered run >60 minutes (anomaly); any conservation failure (anomaly). **Result: no flag for either candidate.** Half ratios 1.033 (R3) and 0.983 (R4); hourly step ratios in [0.963, 1.075] (R3) and [0.906, 1.153] (R4); no zero-offered minutes. There is nothing comparable to the round-2 1970-03-31 population discontinuity (round-2 weekly accounts 124,356 → 93,710 → 9,963). Under the user's conditional authorization the 100-draw experiments were therefore run.
+
+Sub-threshold changes reported for review (not discontinuities under the rule; no cause inferred): (i) R4's largest primary-it account `u4_0011476` rises gradually from a 0.036–0.044 daily share (Sep 20–26) to 0.053–0.062 (Sep 27 – Oct 3); because effective accounts are dominated by the top share, daily effective accounts fall from ≈500–585 to ≈230–310, and the second-week effective accounts are about half the first week's (primary it 547.9 → 280.9; offered 223.1 → 90.0). (ii) R3's largest account `u3_0017035` falls from 0.096–0.110 to 0.085–0.089 from Jun 30, raising daily effective accounts from ≈70–80 to ≈107–113; its second account `u3_0051824` falls from ≈0.053 to ≈0.033 from Jun 26. Volumes and account counts are stable through both changes. No constrained counterfactual is proposed for these.
+
+### Account concentration (complete per-account totals; offered-account denominator population; zeros explicit)
+
+Full 14 days (`reports/round_{3,4}_diagnostics.json` → `concentration`):
+
+| Measure | R3 top1 / top5 / top10 / top100 | R3 HHI (effective) | R4 top1 / top5 / top10 / top100 | R4 HHI (effective) |
+|---|---|---|---|---|
+| Offered requests | 0.182 / 0.287 / 0.302 / 0.345 | 0.0366 (27.3) | 0.085 / 0.100 / 0.109 / 0.156 | 0.0074 (134.6) |
+| Primary included requests | 0.171 / 0.278 / 0.295 / 0.337 | 0.0330 (30.3) | 0.085 / 0.099 / 0.106 / 0.154 | 0.0075 (133.7) |
+| Primary it | 0.098 / 0.160 / 0.172 / 0.251 | 0.0116 (86.2) | 0.048 / 0.060 / 0.069 / 0.152 | 0.0026 (386.2) |
+| Primary ot | 0.126 / 0.233 / 0.253 / 0.301 | 0.0202 (49.5) | 0.061 / 0.079 / 0.085 / 0.136 | 0.0040 (252.3) |
+| Sensitivity it / ot | 0.098 / 0.125 top1 (86.4 / 49.5) | | 0.048 / 0.061 top1 (385.7 / 252.4) | |
+
+- **Is R4 still more diversified when measured by tokens? Yes**, and more so than by requests: effective accounts R4/R3 are 4.9× (offered), 4.5× (primary requests), 4.5× (primary it) and 5.1× (primary ot). In both candidates token concentration is *lower* than request concentration (the largest request accounts send shorter requests). Halves: R3 b1/b2 primary-it effective 75.8 / 97.9; R4 548 / 281 (see above). Sensitivity results differ from primary only in the third decimal.
+- Median daily / hourly active offered accounts: R3 11,207.5 / 3,162; R4 10,160 / 2,800.5 (included-workload medians differ by ≤14).
+- Within-candidate identity comparison (top 10): R3 offered vs primary it share 5 of 10 (same top 3 `u3_0017035`, `u3_0051824`, `u3_0005321`); offered vs primary ot 9. R4 offered vs primary it 3 of 10 and vs primary ot 5; `u4_0011476` is first on every measure. Primary vs sensitivity top-10 it lists are identical in both.
+- Positive-total distribution: R3 primary-it per-account median 5.46M, p99 117M tokens; R4 3.98M and 83.5M.
+
+### Cross-round 14-day table (`reports/cross_round_14day_comparison.json`; existing validated derivatives only; no alignment contrasts computed)
+
+| Window | Offered requests | Accounts | Joint-missing rate | Offered effective (top1) | Primary-it effective (top1) | Primary-ot effective | Primary-it p99 / max | Zero-offered minutes |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| R1 [01-29, 02-12) | 103,445,671 | 64,007 | 4.46% | 112.6 (0.090) | 65.2 (0.123) | 121.5 | 50.81M / 55.85M | 7 |
+| R2 W1 [03-21, 04-04) | 109,893,485 | 130,118 | 14.77% | 31.2 (0.179) | 27.6 (0.190) | 24.1 | 63.32M / 66.57M | 8 |
+| R2 W2 [04-04, 04-18) | 59,512,765 | 11,470 | 5.74% | 2.2 (0.672) | 2.2 (0.674) | 2.1 | 34.50M / 37.49M | 7 |
+| R2 W3 [04-18, 05-02) | 55,513,649 | 12,295 | 4.91% | 2.8 (0.588) | 2.9 (0.590) | 2.9 | 29.30M / 33.48M | 110 |
+| R3 | 26,297,193 | 15,808 | 4.38% | 27.3 (0.182) | 86.2 (0.098) | 49.5 | 15.94M / 18.43M | 0 |
+| R4 | 13,979,858 | 14,939 | 0.62% | 134.6 (0.085) | 386.2 (0.048) | 252.3 | 10.06M / 11.03M | 0 |
+
+Definitions are comparable (same eligibility, cap-exclusion, zero-filled 20,160-minute series, p99 = x_(19959)). Gaps: R1 uses the Step 2 derivatives (no TTFT/`completed_at` minute grid, so R1 TTFT and completion missingness are not in this table); R2 W1 straddles the 1970-03-31 discontinuity; the 42-day round-2 window is complementary and excluded. R1 is the only window where token concentration exceeds offered concentration.
+
+### Temporal structure
+
+- Daily offered requests R3 1.76–2.01M, R4 0.88–1.06M; daily distinct accounts R3 10,855–11,463, R4 9,815–10,409. Half-vs-half (b2/b1): R3 offered 0.964, primary it 0.984, ot 0.976, accounts 1.033; R4 1.030, 1.023, 1.017, 0.983.
+- Continuity (within candidate only): R3 13,183 accounts active in both weeks, 1,078 b1-only, 1,547 b2-only; 97.4% of b2 offered requests come from accounts also active in b1. R4 12,161 / 1,503 / 1,275; 97.7%. New first-seen accounts decline smoothly after day 1 (R3 1,165 on day 2 to 165–305/day; R4 1,432 to 142–233/day).
+- Hourly series, hour-of-day profiles (full and per half) are saved; no zero-offered or zero-included minute exists in either window.
+
+### Missingness (offered requests; request-level from the Gate C sources)
+
+| | R3 | R4 |
+|---|---:|---:|
+| Jointly missing it+ot | 1,153,061 (4.38%; b1 4.65%, b2 4.11%) | 87,136 (0.62%; b1 0.67%, b2 0.58%) |
+| it-only / ot-only missing | 0 / 0 | 0 / 0 |
+| TTFT missing / `completed_at` missing | 13.75% / 2.48% | 12.73% / 0.00% |
+| Daily joint-missing range | 2.68–7.64% | 0.31–1.81% |
+| Accounts with any missing request | 13,418 (84.9%) | 5,753 (38.5%) |
+| Top-1 / top-10 share of missing requests | 0.417 / 0.487 | 0.508 / 0.691 |
+| `completed_at` missing given tokens jointly missing / present | 56.6% / 0% | 0% / 0% |
+| TTFT missing given tokens present | 9.80% | 12.19% |
+| Joint-missing rate inside / outside busiest-1% offered minutes | 18.47% / 4.19% | 2.86% / 0.59% |
+| … inside / outside busiest-1% recorded-it minutes | 3.87% / 4.39% | 0.27% / 0.63% |
+
+- By function: TTFT is null for every non-streaming `chat`/`completion` request in both rounds (structural); for streaming functions TTFT-null coincides with token-missing. R4 `chat` has a 3.18% joint-missing rate vs `chat_stream` 0.26%; R4 contains 10 `get_models` requests, all token-missing. R3 `chat_stream` 4.80%.
+- Busiest-1% set overlaps (202 minutes, deterministic earlier-minute tie-break): offered vs primary-it 70 (R3) / 55 (R4); offered vs primary-ot 100 / 116; primary it vs ot 94 / 69; recorded vs primary it 190 / 196.
+- Comparison: R1 4.46% joint missing; R2 W1 14.77%, W2 5.74%, W3 4.91%; R3 4.38%; R4 0.62% (the lowest observed). As in rounds 1 and 2, missingness is concentrated in a few accounts and elevated in the busiest offered minutes but not in the busiest token minutes. No interpretation as rate limiting, rejection or GPU work is made.
+
+### Threshold sensitivity (no new threshold; no output cap)
+
+- 131073–163840 band: R3 4,680 requests, 672.8M it tokens, 71 accounts (top-10 share 0.82); R4 1,839 requests, 268.4M tokens, 66 accounts (0.85). Above 163840: R3 553 requests (116.8M tokens; 48 accounts; top account 0.73); R4 297 requests (178.2M; 9 accounts; top account 0.45, top 10 = 1.00), of which 206 occur on 1970-09-21.
+- Minute p99 / max differences (sensitivity − primary): R3 it +31,032 (+0.19%) / +324,558 (+1.76%); R4 it +5,730 (+0.06%) / 0. ot p99 +7 / +196; ot max unchanged. Busiest-1% overlap primary vs sensitivity: R3 it 191, ot 202, requests 201; R4 196, 199, 202.
+- Extremes: R4 max it 1,595,801 (`u4_0038602`, `chat_stream`, ot 1, ttft 12.7 s, duration 8.5 s) and the next four (648,847–648,949, `u4_0033484`, ot 1) are excluded by both caps and enter neither capped series. R3's largest it (428,904; ot 1; `u3_0046888`) likewise. R4 max ot 65,536 (`u4_0008620`, `chat`, it 16,615, duration 1,323 s) is included by both caps; R4 has 2 requests with ot >32,768, R3 none (max 27,655). Leave-out influence of the five largest included requests: p99 unchanged except R4 primary ot (314,152 → 314,137); maxima unchanged; busiest sets overlap 201–202 of 202. The extremes do not drive p99 or max.
+
+### Replication: 100-draw experiments (`outputs/step_6_gate_d/randomization/`)
+
+- Design: the unchanged B3 engine with the round-2 14-day experiment set: `whole_day`, `top10_fixed` (top ten primary-it accounts over the 14 days: R3 share 0.172, R4 0.069), `random_minute`, `within_week`, plus the matched `whole_day_cap163840` sensitivity. It shares the whole-day draw offsets and account order, so it must be in the same run. This matches round-2 W2/W3. Offered and missing-token companion outcomes for every primary experiment. Seeds 5301 (R3) and 5401 (R4); exactly 100 draws each; the launcher refuses any other target.
+- Execution: one session each, no quarantine or failure; mean compute 2.80 s/draw (R3) and 2.13 s/draw (R4); wall time 300 s / 233 s; ru_maxrss 0.85 / 0.78 GB; temp 0; minimum preflight available memory 3.17 GB; pressure ≤2. Run identities `387e9f9e…` (R3) and `b66b79b7…` (R4).
+- **Independent validation**: 23/23 checks for each run. The reference was built from the Gate D minute grids and conservation report, independent of the engine. Draws 0 and 99 were recomputed from scratch and are byte-identical.
+- Real vs shifted (full window, p99 reduction % = (real − mean)/real):
+
+| Experiment | R3 it | R3 ot | R3 requests | R3 offered | R4 it | R4 ot | R4 requests | R4 offered |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| whole_day | 3.39 | 1.49 | 0.58 | 1.87 | 5.89 | 5.56 | 6.44 | 6.46 |
+| top10_fixed | 3.18 | 1.07 | 0.11 | 1.10 | 5.67 | 5.44 | 6.31 | 6.34 |
+| random_minute | 10.70 | 6.34 | 5.78 | 7.68 | 14.24 | 11.28 | 12.02 | 11.80 |
+| within_week | 3.57 | 1.56 | 0.83 | 2.08 | 3.01 | 2.92 | 4.15 | 4.17 |
+| whole_day_cap163840 | 3.34 | 1.46 | 0.57 | — | 5.66 | 5.60 | 6.42 | — |
+
+  No shifted draw reached the real p99 input in any experiment (0/100); for R3 requests, 23–50 draws did (whole_day 23, top10 50). Missing-token p99 reductions are large (R3 21.8–48.5%, R4 10.8–45.1%). Paired p99 contrasts: top10 − whole_day +0.21% (R3) and +0.22% (R4) of real it; random_minute − whole_day −7.3% / −8.3%; within_week − whole_day −0.18% / +2.88%; cap163840 − whole_day +0.24% / +0.28%. Max-statistic reductions: R3 it −1.5% (shifted mean exceeds real), R4 +4.8%. R3's real offered max (4,071) is a single-minute spike, so offered-max reductions are ≈48%.
+- Context (reported, not contrasted): whole-day input p99 reduction R1 19.7% (200 draws), R2 W1 7.66%, W2 −2.21%, W3 −1.65%, R3 3.39%, R4 5.89%.
+- **Convergence (unchanged prospective criterion): not met for either window.** All p99 outcomes and all p99 contrasts meet it (stability ≤1% of real between draws 75 and 100; MCSE ≤0.2% of real). The failures are max statistics only: R3 15 of 38 outcomes and 11 of 30 contrasts; R4 14 and 11. The criterion's recommended totals are 800 draws (R3) and 650 (R4). **Draws were not extended**; any extension requires approval.
+
+### Decisions preserved
+
+B3c extensions remain deferred (no W1 400, W2 425, W3 600 or full 1,900). B3d unchanged. No prior artifact was modified. No baseline, screening, cache, throughput, GPU, cost or power work was done.

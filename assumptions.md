@@ -160,3 +160,18 @@
 | Annualization | 8,760 hours | Continuous year-round capacity scenario, not measured annual cost |
 
 Use replica-level sustainable capacity and round up to whole replicas. Compare real capacity minus mean shifted capacity. Annual dollars = difference × cost/GPU-hour × 8,760. GPU-only MW = difference × watts/GPU ÷ 1,000,000. Facility power, if estimated later, must include explicit server overhead and PUE assumptions.
+
+## Step 6 Gate D (December 6, 2026)
+
+| Item | Decision | Basis / limitation |
+|---|---|---|
+| Gate D filtering | Unchanged B2 `run_b2` via `gate_d.build_b2_config`; same eligibility, caps (exclusion, not clipping), no output cap, no imputation, `ct` null = unknown | User Gate D authorization. B2 run-identity `kind` label still says round2 (module unchanged); `rehash_round`/`chute_id` identify the candidate |
+| R4 caps | 131072 / 163840 are prespecified comparative definitions, not historical R4 context limits | R4 context-length enforcement is unknown |
+| R4 interpretation | Exploratory recorded-token evidence; Kat's chute-page evidence recorded as reported, not verified; no TEE-vs-GPU or TEE-overhead claim | Model revision, FP8, TEE/attestation, GPU, engine and historical configuration unresolved |
+| Preservation of request-level sources | Round-1/round-2 request-level source files compared by size only (31 files); all other 3,082 snapshot files re-hashed | Authorization forbids rereading those sources; size equality does not prove byte equality |
+| Discontinuity / anomaly rule | Predeclared thresholds in `gate_d_reports.RULE` (daily ratios [0.5, 2], half-account ratio [0.67, 1.5], top-share change 0.25, hourly 24-h step [0.5, 2], missing-rate change 0.10, zero-offered run 60 min, conservation) | Proposed by the assistant before viewing Gate D outputs, not separately approved by the user; gradual top-account share drifts (R4 ≈+0.02, R3 ≈−0.02) fall below it and are reported separately |
+| Concentration | Complete per-account totals per interval; offered accounts form the population; zero totals reported separately; exact Fraction HHI; effective accounts = 1/HHI (descriptive only, not causal) | Ties broken by account identifier |
+| Busiest 1 % | ceil(n/100) minutes, larger first, earlier minute on ties; distinct from p99 = x_(ceil(0.99n)) including zeros | Same as B2/B3 |
+| Cross-round comparison | Existing validated derivatives only; R1 from Step 2 derivatives, R2 W1–W3 from the round-2 B2 combined files; no account linking; no alignment contrasts | R1 lacks minute-level TTFT/`completed_at` missingness in this table |
+| Gate D replication | Round-2 14-day experiment set plus matched `whole_day_cap163840` in the same run (shared offsets/account order); seeds 5301/5401; exactly 100 draws | Including the matched sensitivity was a design choice made under the conditional authorization; it does not change the four primary experiments' offset streams |
+| Gate D convergence | Unchanged prospective criterion; not met (max statistics only); recommended totals 800 (R3) / 650 (R4); no automatic extension | Extension requires approval |
