@@ -1005,3 +1005,183 @@ Replication across blocks and rounds (aggregate comparison only) is reported sep
 - Weekday identity remains unknown.
 
 No trace records, row-level queries, filtering, randomization code changes, experiments, cache, throughput or GPU work were performed.
+
+## Step 5 B0: locked 42-day round-2 acquisition plan and block-wise extractor (December 6, 2026; B0 approved; B1 pending approval)
+
+### Approved scope
+
+- The user approved the **42-day round-2 observation window** `[1970-03-21 00:00, 1970-05-02 00:00)`.
+  - The verified 28-day window `[1970-03-21, 1970-04-18)` remains the fallback if material feasibility problems arise.
+  - The first 14 days `[1970-03-21, 1970-04-04)` remain the replication directly comparable to round-1 W1.
+  - The baseline `[1970-02-21, 1970-03-21)` is preserved and **not** acquired.
+- All timestamps are normalized, not verified calendar dates. Round-2 identities are never matched, merged or inferred against round 1.
+- B0 covered planning, engineering and synthetic tests only: no remote access, no metadata inspection, no trace records. B1, B2 and B3 remain separately gated.
+
+### Locked plan and fingerprint
+
+- **Plan file:** `plans/step_5_round2_42day_extract_plan.json` (committed), SHA-256 `1db5e8804751da0b9e26b6a0d07969b0dfb42ff1bfddd833e350ba4ee495a3eb`.
+- **Generation:** `scripts/build_step_5_round2_extract_plan.py`, local only. It reads the three Git-excluded Gate manifests after checking their documented SHA-256 values. The output is canonical JSON, and the builder refuses to overwrite a plan with different bytes. Regeneration was checked to be byte-identical.
+- **Contents:**
+  - pinned revision `85722e694bf7bb8a5a5ccdf70424fa5998372467`; chute `154ad01c-a431-5744-83c8-651215124360`; `rehash_round = 2`;
+  - the 12 fields with their expected Arrow types, and the field definitions (`invocation_id` uniqueness; account validity; `it`/`ot`/`ct` validity = non-null, finite, ≥ 0, integer-valued; 131072/163840 counted diagnostically only);
+  - an extraction predicate with no token filtering;
+  - shard sizes, LFS SHA-256 values and row-group counts;
+  - a 729-row row-group table: the 727 overlapping row groups plus the adjacent non-overlapping row group on each edge (7:17 and 12:65), included to show the footer metadata reaches both window edges;
+  - six blocks; separately labelled exact and estimated quantities; and the proposed limits.
+- **Verification before execution:**
+  1. The launcher's constant `LOCKED_PLAN_SHA256` must equal the file's SHA-256, otherwise the run is refused.
+  2. `verify_plan` recomputes, from the plan's own row-group table:
+     - tiling of the window into contiguous blocks;
+     - each block's row groups, shards, bytes and rereads;
+     - round purity of every overlapping row group;
+     - all estimates and reconciliation totals.
+  3. The launcher additionally asserts the Gate A3 totals.
+  4. The run identity records the plan SHA-256, the implementation fingerprint (SHA-256 of `src/blockwise_extraction.py`) and the DuckDB/PyArrow versions and settings. Any change is rejected on resume.
+
+**Reconciliation against Gate A3 (exact, metadata):**
+- 727 unique overlapping row groups;
+- 11,063,646,933 single-pass bytes;
+- 11,139,993,578 bytes across the six blocks;
+- 76,346,645 boundary-reread bytes, from five row groups: 8:28, 9:11, 9:128, 10:108 and 11:87.
+
+All match.
+
+| Block | Interval | Row groups (shard: RG) | Count | Exact bytes | Reread from previous | Selected requests (estimate) | HTTP (estimate) | Local source (estimate) | Temp high (estimate) |
+|---|---|---|---|---|---|---|---|---|---|
+| b1 | `[03-21, 03-28)` | 7: 18–135; 8: 0–28 | 147 | 2,261,962,173 | — | 51.5–103.1M | 2.26–2.90 GB | 0.84–1.68 GB | 23.74 GB |
+| b2 | `[03-28, 04-04)` | 8: 28–135; 9: 0–11 | 120 | 1,816,721,524 | 8:28, 15,926,987 | 42.1–84.1M | 1.82–2.33 GB | 0.69–1.37 GB | 19.38 GB |
+| b3 | `[04-04, 04-11)` | 9: 11–128 | 118 | 1,765,678,531 | 9:11, 15,221,153 | 41.4–82.7M | 1.77–2.26 GB | 0.67–1.35 GB | 19.06 GB |
+| b4 | `[04-11, 04-18)` | 9: 128–135; 10: 0–108 | 117 | 1,779,355,526 | 9:128, 15,120,176 | 41.0–82.0M | 1.78–2.28 GB | 0.67–1.34 GB | 18.89 GB |
+| b5 | `[04-18, 04-25)` | 10: 108–135; 11: 0–87 | 116 | 1,756,141,492 | 10:108, 15,309,074 | 40.7–81.3M | 1.76–2.25 GB | 0.66–1.33 GB | 18.73 GB |
+| b6 | `[04-25, 05-02)` | 11: 87–135; 12: 0–64 | 114 | 1,760,134,332 | 11:87, 14,769,255 | 40.0–79.9M | 1.76–2.26 GB | 0.65–1.30 GB | 18.41 GB |
+| **Total** | 42 days | 727 unique | 732 block reads | 11,139,993,578 | 76,346,645 | 256.6–513.2M | 11.15–14.27 GB | 4.18–8.37 GB | max 23.74 GB per block |
+
+- **Estimate basis** (not metadata):
+  - selected-model share 35% to 70% of all-chute rows in the block's row groups (W1: 70.0%);
+  - HTTP = exact bytes × 1.00–1.28, plus 1 MiB of footer allowance per shard;
+  - local source 16.31 B per selected row; validation temp 230.4 B per selected row (W1 measurements);
+  - expected RSS 2.29–2.6 GB.
+- The 2 GB DuckDB memory setting is a buffer-manager target, **not** a hard cap on process memory.
+- Required derivatives (B2) are estimated at 3.1–6.4 GB. Total new persistent storage is about 9–17 GB; about 213 GB is free.
+
+### Proposed resource and transfer limits (in the plan; pending approval before B1)
+
+| Limit | Value | Behaviour |
+|---|---|---|
+| Per-block HTTP review | 1.28 × block exact bytes (b1: 2.90 GB) | Measured as the sum of GET `Content-Length` values in DuckDB's HTTP log. Block kept (validated); run stops for review. A non-range GET 200 response also stops for review. |
+| Per-block HTTP hard | 1.50 × (b1: 3.39 GB) | Block kept; run stops with `stopped_transfer_hard_limit`. |
+| In-flight received bytes | 1.60 × + 256 MiB (b1: 3.89 GB) | Psutil system-wide counter during extraction. It is conservative because it includes other traffic, and it would catch a full download of both b1 shards (4.18 GB). DuckDB is interrupted and the block quarantined. |
+| Cumulative HTTP hard | 15,038,991,330 B (1.35 × 11.14 GB) | A block is not started if measured transfer so far plus its hard limit would exceed this. |
+| Process RSS | review 4 GiB; hard 6 GiB | Hard: interrupt during the block. Review: refuse to start a block, or stop after one whose sampled peak exceeded it. |
+| DuckDB temp | `max_temp_directory_size = 30GB`, plus a monitor at 30 GB | Interrupt and quarantine. |
+| Projected temp subdivision trigger | 27 GB | A block projected above this is refused until subdivided. b1's upper projection is 23.74 GB. |
+| Free disk preflight | ≥ source high + 30 GB + 10 GB | Refuse the block otherwise. |
+| Per-block timeout | 7,200 s; hard process exit +600 s (faulthandler) | Interrupt; the traceback is written to the run directory. |
+
+**Adaptive subdivision:**
+- `subdivide --block bN --boundaries ...` records a transparent amendment in `subdivisions.json`, with the reason, history, sub-block row groups and additional reread bytes.
+- Boundaries must be interior, ascending and minute-aligned. Sub-blocks `bN.1 … bN.k` cover exact contiguous half-open intervals.
+- A subdivision is refused if the block or any sub-block is already complete. Approving `bN` covers its sub-blocks.
+- Recommended first fallback: split at a normalized midnight into 3- and 4-day halves.
+
+### Extraction architecture (`src/blockwise_extraction.py`; launcher `scripts/run_step_5_blockwise_extraction.py`)
+
+This is a single process, reusing the Step 3b runner patterns: `fcntl` lock, atomic fsync writes, `events.jsonl`, `run_status.json` heartbeat, failure JSONs, faulthandler crash log, SIGTERM/SIGHUP handling and no stdout dependence. Only explicitly listed `--approved-blocks` run, and only with `--confirm-approved-acquisition`.
+
+**Per block:**
+1. **Preflight:** cumulative transfer budget, projected temp, free disk and RSS.
+2. **Source identity:** `parquet_metadata` (footer only) for each shard, checking the file's row-group count and, for every planned row group, its row count, column count and exact 12-column compressed size against the plan. Any mismatch stops before data is read.
+3. **Extraction:** a direct `COPY` of the exact unfiltered scope (`chute_id`, `rehash_round = 2`, `started_at >= start AND started_at < end`) into `blocks/.tmp-<id>-*`, with the monitor thread running and the DuckDB profile and HTTP log captured.
+4. **Validation** from a fresh local connection.
+5. **Persistence:** `manifest.json`, `http_log.json` and `profile.json`; then `COMPLETE.json` (file sizes and SHA-256 values, plan, identity and block-spec SHA-256) written only after validation; then an atomic rename to `blocks/<id>`. An existing validated block is never overwritten.
+
+**Restart behaviour:**
+- Leftover `.tmp-*` directories are quarantined.
+- Each completed block is re-verified: marker identity, block spec, every file's size and SHA-256, schema and row count. A failure moves it to `quarantine/` and stops the run for review; it is never silently reused or overwritten.
+- Verified blocks are skipped. An interruption costs at most one block, at most about 2.9 GB of transfer.
+
+**Each block manifest records:**
+- revision, plan SHA-256, chute, round and bounds;
+- requested shards and row groups;
+- the HTTP log and summary;
+- the transfer ratio;
+- telemetry: sampled RSS and temp peaks, kernel `ru_maxrss`, system received bytes, elapsed time;
+- artifact schema, rows and SHA-256;
+- the full validation result;
+- completion metadata.
+
+### Request-level validation (per block, exact)
+
+- **Schema:** exact names and types.
+- **Scope:** zero rows outside the chute, round or half-open block interval.
+- **Duplicates within the block:** `count(*) = count(DISTINCT invocation_id)`, and no null IDs.
+- **Duplicates across blocks:** an exact semi-join against each earlier completed block whose `invocation_id` range overlaps, using only the ID column. The cost grows with overlapping blocks only; it is never approximated. Every pair of blocks is checked once, when the later one completes.
+- **Per-day coverage:** for each normalized day, requests, valid-account requests, distinct valid accounts, and valid `it`/`ot` sums. These must sum exactly to block totals. Partial days created by subdivision are combined across blocks.
+- **Zero-request-day stop:** any fully covered day with zero selected-model requests stops further acquisition before filtering, and the stop persists on rerun. The model and dates are never replaced.
+- **Token profiles for `it`, `ot` and `ct`:**
+  - null, non-finite, negative, non-integer, valid and valid-zero counts, which must partition the rows exactly;
+  - exact HUGEINT valid sums;
+  - diagnostic counts of valid values above 131072 and 163840;
+  - rows with both `it` and `ot` null.
+- **Accounts and totals:** invalid-account rows and distinct valid accounts are counted and preserved.
+- **Dataset completeness:** `DATASET_COMPLETE.json` is written only when all effective blocks are complete. It confirms the blocks are contiguous and span the window, and records combined totals and coverage.
+- **No transformation:** missing, anomalous and over-cap values are preserved unchanged.
+
+### Synthetic validation (no network; 18 new tests; full suite 56 passed in 7.5 s)
+
+`tests/test_blockwise_extraction.py` writes three local synthetic shards with 37-row row groups that straddle the block boundaries. They contain the selected and another chute, invalid accounts, and null, NaN, ±inf, negative, fractional and over-cap token values, plus rows at and adjacent to every boundary. The plan is built through the existing `map_shard_row_groups`.
+
+**Covered:**
+- the locked real plan's Gate A3 reconciliation;
+- plan tamper and mixed-round rejection;
+- the scoped query's model, round and half-open filtering;
+- exact value-level preservation of every block versus an independent PyArrow filter, including NaN and nulls;
+- boundary rows (start included, end excluded), with straddling row groups reread without duplicate rows;
+- token-profile and total accounting;
+- approved-subset execution, then resumption without re-extracting b1 (unchanged SHA-256);
+- subdivision with exact coverage and recorded rereads, refused after completion;
+- the zero-request-day stop and its persistence;
+- duplicates within and across blocks;
+- an exception after `COPY`, followed by a clean resume;
+- SIGKILL after the marker but before the rename: quarantined and redone, since a marker alone is not completion;
+- a corrupted completed block quarantined, not reused;
+- incompatible plan SHA-256 and plan content;
+- source-footer identity mismatch;
+- free-disk, RSS-review, RSS-hard and projected-temp stops;
+- per-block HTTP review and hard stops, the cumulative budget, and the in-flight transfer stop;
+- flagging of a non-range GET;
+- round-1 reproducibility: the Step 3 rotation implementation fingerprint remains `da7e62d5…b9e8`, and the primary derivative (`5fe7a634…6e91`) and round-1 source (`332c3f3c…0243`) checksums are unchanged.
+
+**A real defect found by the synthetic data and fixed:** DuckDB evaluates `CAST(it AS HUGEINT)` before an aggregate `FILTER`, so `inf` raised an error. Valid sums now use `CASE WHEN valid THEN CAST(...) END`.
+
+**Not testable without real data:** real HTTP-log content and range behaviour, real throughput, the actual selected-model share, and spill behaviour at 50–100M rows.
+
+### Proposed B1 first-block procedure (requires approval of the limits and of block b1)
+
+1. **Pre-launch:**
+   - clean working tree at the B0 commit; full test suite passing;
+   - plan SHA-256 equals the locked value;
+   - AC power;
+   - free disk ≥ 41.7 GB (b1 source high 1.68 GB + 30 GB temp + 10 GB margin);
+   - no other heavy jobs or large downloads, since the in-flight counter is system-wide.
+2. **Launch detached**, never through a harness-dependent handle:
+   `nohup .venv/bin/python scripts/run_step_5_blockwise_extraction.py run --run-dir outputs/step_5_round2_extract/round2_42day_20261206 --approved-blocks b1 --confirm-approved-acquisition > outputs/step_5_round2_extract/launch_b1.log 2>&1 &`
+3. **Monitor** only through `status --run-dir … --verify`, `run_status.json` heartbeats and `events.jsonl`. Never start a second process; the lock prevents it. If the handle is lost, inspect durable files only.
+4. **Review b1:**
+   - measured HTTP versus the 2.26 GB projection (review at 2.90 GB);
+   - per-day coverage for all 7 days (zero-day stop);
+   - token-validity and missingness profiles versus W1;
+   - invalid accounts and duplicates;
+   - RSS, temp and elapsed time;
+   - the realized selected-row count against the 110M subdivision guidance for later B2 processing.
+5. **Report and stop** before b2–b6. The validated b1 directory is reused unchanged in the final 42-day dataset.
+
+### Remaining uncertainties and gated stages
+
+- DeepSeek-V3-0324 daily coverage, request counts, token-validity profiles and account structure in round 2 are unverified until b1 validation.
+- HTTP behaviour against the real CDN (range sizes, any refetch) and throughput are untested in B0.
+- The system-wide in-flight counter can stop a block falsely if other traffic is heavy; the cost is one block's re-extraction.
+- **B2:** filtering with the existing validity rules, the 131072 primary cap, the 163840 required sensitivity, offered demand and exact conservation, block-wise.
+- **B3:** randomization, requiring code generalization, approval of seeds 5201–5203 and 5242, and the prospective convergence criterion.
+
+Both remain pending approval. The minimal robustness design from Step 4c is unchanged.

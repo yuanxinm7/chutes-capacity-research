@@ -15,3 +15,6 @@ reference/
 
 # Step 3 checkpointed run directories (empirical artifacts, status, logs)
 outputs/step_3_runs/
+
+# Step 5 block-wise extraction run directories (empirical artifacts, logs)
+outputs/step_5_round2_extract/
