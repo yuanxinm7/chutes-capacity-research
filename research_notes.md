@@ -3652,3 +3652,87 @@ Cells are outcomes meeting the criterion out of those monitored. Every stability
 - the joint capacity statistic not yet computed.
 
 **Stop:** capacity modeling has not begun and awaits explicit approval.
+
+## Step 8: mechanisms behind cross-window alignment heterogeneity — prospective diagnostic definitions (December 6, 2026; written and committed before any Step 8 result was computed)
+
+**Status.** This is an exploratory, descriptive investigation, not a confirmatory test. The definitions below are fixed before any Step 8 output exists. If a definition changes after results are seen, the change will be reported as such, and the original will be reported too.
+
+**Data.**
+- Existing primary-cap (131072) account-minute derivatives only:
+  - R1: `outputs/step_2_deepseek_v3_0324_primary_cap_131072_account_minute_tokens.parquet` (`it_tokens_sum`, `ot_tokens_sum`);
+  - round-2 W1–W3: B2 `combined_account_minute.parquet` blocks b1–b6 (`c131_it_tokens`, `c131_ot_tokens`);
+  - R3 and R4: Gate D filtering blocks.
+- Saved randomized aggregate minute vectors (no account-level randomized data exist).
+- Existing Step 7 outputs.
+- No request-level source, filtering, randomization or remote access.
+- Account identifiers are used only inside their own window. Statistics of account *populations* are compared across rounds; accounts are never matched.
+
+**Periods.** Each 14-day window (n = 20,160 minutes, D = 14 days), and separately its week 1 (days 0–6) and week 2 (days 7–13) (n = 10,080, D = 7). Minute index m, day d = ⌊m/1440⌋, hour of day h = ⌊(m mod 1440)/60⌋.
+
+**Measures.**
+- Primary-included input tokens x_{a,m} (main measure).
+- Output tokens for the peak-composition and variance-identity diagnostics.
+- Zero-demand minutes are implicit zeros and are included in every unconditional statistic. Population moments divide by n.
+
+**Account eligibility.**
+- An account is *eligible* when its active-minute fraction (minutes with x > 0, divided by n) is at least f.
+- Primary f = 1%; reported sensitivities f = 0.5% and 5%.
+- The share of total demand held by eligible accounts is reported for each f. All accounts enter the aggregate series and the variance identities. Eligibility restricts only per-account burstiness, burst and time-of-day statistics.
+
+**Account-level statistics** (unconditional, zeros included, unless stated):
+- μ_a = Σx/n; σ_a (population); CV = σ_a/μ_a;
+- active fraction;
+- peak-to-average ratio = max/μ_a;
+- conditional (active-minute) mean and CV;
+- high-demand episodes: maximal runs of consecutive minutes with x > 3μ_a, reported as episodes per day and mean duration;
+- lag-L autocorrelation for L = 1 and 60: (Σ_m x_m x_{m+L}/(n − L) − μ_a²)/σ_a², with no wrap-around.
+- Summaries are account-weighted (p10/p50/p90 over eligible accounts) **and** demand-weighted (weights Σx), so the numerous low-volume accounts cannot dominate.
+
+**Time-of-day similarity** (eligible accounts; hourly bins, summed over the period's days):
+- the aggregate profile and its amplitude (max/min hourly total; CV over 24 hours);
+- each account's Pearson correlation between its 24-hour profile and the leave-account-out aggregate profile;
+- each account's peak hour (earliest on ties), with dispersion reported as the circular resultant length and the entropy of the peak-hour distribution;
+- each account's share of demand in the aggregate's top-4 hours (uniform benchmark 4/24);
+- mean pairwise correlation of 24-hour profiles in two reproducible samples of up to 400 eligible accounts each: uniform (seed 8802) and demand-weighted without replacement using Efraimidis–Spirakis keys u^(1/w) (seed 8803), with `numpy.random.default_rng`. Accounts are sorted by identifier before sampling.
+- All-account pairwise matrices are not built, and the account-minute data are not densified.
+
+**Cross-account synchronization (variance identity).**
+- For any decomposition X_a(m) of account series with aggregate S(m) = Σ_a X_a(m): net covariance = Var(S) − Σ_a Var(X_a), its share of Var(S), and the synchrony index ρ̄ = net covariance / ((Σ_a σ_a)² − Σ_a σ_a²). ρ̄ is the σ_aσ_b-weighted mean pairwise correlation over all account pairs (exact identity).
+- It is computed for four series:
+  1. **raw** minute demand;
+  2. **time-of-day-adjusted residual** R = x − B, where B(d, h) = (H_a(h) − C_a(d, h)) / ((D − 1)·60) is the account's leave-one-day-out mean per minute for that hour of day. H is the account's total in hour h over all days and C its total in cell (d, h). Because B is linear in the data, the aggregate residual equals S minus the aggregate's own leave-one-day-out baseline, and Σ_m R = 0 per account;
+  3. **sub-hourly residual** W = x − C(d, h)/60, which removes everything at or above the day-hour scale, including trends and daily rhythms;
+  4. **daily totals** (D values per account), measuring common day-to-day co-movement, including shared growth or decline.
+- All four are computed from sparse cell sums. For example, Σ_m R² = Σx² − 2Σ_cells B·C + 60·Σ_cells B², including the cells where the account is inactive but B > 0.
+- **Interpretation limits:**
+  - Whole-day rotation preserves each account's within-day order but breaks which days coincide. The time-of-day-adjusted covariance is therefore the descriptive analogue of what it disrupts. Random-minute rotation also disrupts the shared daily rhythm.
+  - A variance decomposition is not a decomposition of p99.
+  - With only 13 (or 6) other days, the leave-one-day-out baselines are noisy.
+
+**Bursts** (defined before results; all combinations reported):
+- Criteria:
+  1. x > k·μ_a for k = 2, 3 and 5 (primary k = 3);
+  2. x > 3 × the account's median active-minute demand (`quantile_disc` 0.5);
+  3. residual burst: x − B(d, h) > 3·σ_R,a.
+- Each criterion is combined with each eligibility f ∈ {0.5%, 1%, 5%}. The primary combination is criterion 1 with k = 3 and f = 1%.
+- Per minute: the count of bursting eligible accounts; the burst-account share of demand (Σx over bursting accounts / S); and the demand-weighted bursting share (Σ μ_a over bursting accounts / Σ μ_a over eligible accounts).
+- **Unconditional dispersion index:** Var_m(count) / Σ_a p_a(1 − p_a), where p_a is account a's burst-minute fraction. A value of 1 is the independent-accounts benchmark; values above 1 indicate co-bursting beyond independence. Common daily rhythms also raise it, which the residual criterion is meant to reduce.
+- **Selection effect:** peak minutes are selected on high aggregate demand, which mechanically induces burst concurrence. Peak statistics are therefore always shown next to unconditional ones.
+
+**Peak composition** (for input and output separately):
+- Peak minutes P are the established busiest-1% set: ceil(n/100) minutes, larger first, earlier minute on ties.
+- Comparison groups: all non-peak minutes, and *middle-band* minutes, whose aggregate lies between the 40th and 60th percentiles (order-statistic ranks).
+- Per minute: active accounts; largest-account share; effective accounts S²/Σx²; the share from accounts outside the period's top ten (by period total of the same measure); the count and demand share of burst accounts (primary criterion, same measure).
+- Top-5 and top-10 shares are computed for P and for a seeded sample of 1,000 non-peak minutes (seed 8804). Distributions (p10/p50/p90) are reported, not only means.
+
+**Randomized artifacts.**
+- The saved draws hold only aggregate minute vectors. Every rotation is circular on each account's own series (whole period, or within week), so each account's variance is unchanged. Var(S_real) − mean Var(S_rand) therefore equals the change in total net cross-account covariance. This, and the aggregate time-of-day amplitude, are the only real-versus-randomized comparisons made.
+- Account-level peak composition, burst counts and correlations of randomized workloads cannot be computed from the retained artifacts and are not reconstructed.
+
+**Weeks.** All diagnostics are repeated for week 1 and week 2. The within-week experiment's per-week real-versus-randomized outcomes are taken from the existing summaries.
+
+**Resource plan.**
+- DuckDB, 4 threads, 2 GB memory limit, spill directory capped at 30 GB, one window at a time.
+- Sizes: R1 50.0M rows; round-2 W1 70.7M (1.8 GB); W2/W3/R3/R4 10.5–13.6M.
+- The lag-60 self-join is the most expensive step. It will first be timed on R4 (output not inspected) and, if W1's projected cost exceeds about 20 minutes, reported before running.
+- No new randomization infrastructure.
