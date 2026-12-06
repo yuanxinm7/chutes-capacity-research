@@ -207,3 +207,13 @@ Use replica-level sustainable capacity and round up to whole replicas. Compare r
 | Time-of-day similarity | 24-hour profiles summed over days; sampled pairwise correlations (400 accounts; seeds 8802/8803) | Sparse accounts have noisy profiles; no all-pairs matrix |
 | R1 weeks | One comparison of two weeks | Not a causal identification of growth; round-2 42-day results remain supporting evidence |
 | Missingness | Not examined in Step 8 | Covered in Step 7 §9; R1 lacks minute-level missingness fields |
+
+## Step 8 review decisions and Step 9 proposal (December 6, 2026)
+
+| Item | Decision | Basis / limitation |
+|---|---|---|
+| Step 8 post hoc metrics | Burst-indicator ρ̄, between-day variance share, peak/non-peak effective ratio, peak active per eligible account: exploratory, assistant-introduced after first results, accepted on review (not preapproved) | Exact definitions in the Step 8 review addendum; some earlier mentions lacked a "post hoc" label; original text unchanged |
+| R2 W1 one-day periods | Excluded from the Step 8 randomized comparison (no randomized artifacts; no leave-one-day-out baseline) | Assistant decision during implementation, accepted on review |
+| Week-level top ten | Each week's own ten largest accounts | Not specified prospectively; assistant decision, accepted on review |
+| Step 9 within-hour / within-day rotations | Proposed only; one circular phase offset per account; coupled via the existing `within_day` stream (b = o mod 60) | Not executed; single-offset design keeps each account's own sub-period pattern; hour/midnight seams; arrival-minute demand, not processing load |
+| Step 9 expected variance | E[ΔVar] equals minus the within-hour (within-day) net covariance, derived from Step 8 identities | Analytic expectation, not a result; says nothing about p99 |

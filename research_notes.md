@@ -3926,3 +3926,199 @@ Output-token peak composition and synchrony follow the same pattern:
 1. Review the post hoc additions (burst-indicator ρ̄, between-day share) and the period top-ten choice.
 2. If a finer attribution is wanted, a counterfactual that rotates only within each day (preserving day membership) would isolate within-day synchronization from day-scale co-movement. This would be a new experiment requiring approval and is not proposed for this stage.
 3. Stop here for review before infrastructure-capacity modeling.
+
+## Step 8 review addendum (December 6, 2026; recorded after the user's review of commits d9d58f3 and 512d8b4)
+
+**Status.** The Step 8 investigation has been reviewed and accepted, including the prospectively defined diagnostics and the four post hoc descriptive metrics. Acceptance of the post hoc metrics is conditional on their being labelled exploratory. The original definitions (commit 7bca671) and the Step 8 results text and outputs above are left unchanged. This addendum governs how they are labelled.
+
+**The four post hoc metrics are exploratory.** They were added by the assistant after the first Step 8 results had been seen. They were not part of the prospective definitions and were not preapproved. They were accepted on review only. Exact definitions, computed per window and period with population moments (division by n minutes or D days):
+
+1. **Burst-indicator synchrony** (per burst criterion c and eligibility f).
+   - I_a(m) = 1 if eligible account a meets criterion c at minute m, else 0.
+   - N(m) = Σ_a I_a(m), and p_a = mean_m I_a(m).
+   - ρ̄_burst = (Var_m N − Σ_a p_a(1 − p_a)) / ((Σ_a √(p_a(1 − p_a)))² − Σ_a p_a(1 − p_a)).
+   - This is the σσ-weighted mean pairwise correlation of the burst indicators, and is undefined if fewer than two accounts ever burst. It is algebraically (DI − 1)·Σp(1 − p) divided by the same denominator, where DI is the predefined dispersion index.
+   - Code: `burst_block` in `scripts/run_step_8_mechanisms.py`.
+2. **Between-day variance share** = Var_d(S_d / 1440) / Var_m(S(m)), where S_d is the aggregate daily total.
+   - With equal-length days, the numerator is exactly the between-day component of the aggregate minute variance (law of total variance).
+3. **Peak/non-peak effective-account ratio** = the median over the busiest-1% minutes of S²/Σ_a x_a², divided by the same median over all other minutes.
+4. **Peak active accounts per eligible account** = the median over the busiest-1% minutes of the number of accounts with x > 0, divided by the number of eligible accounts (f ≥ 1%).
+   - The numerator counts all active accounts, including ineligible ones; the denominator counts eligible accounts only. The ratio is a scale normalization, not a fraction of eligible accounts.
+
+**Where they appear, and where the earlier text did not label them.**
+- Metrics 1, 2 and 4 are labelled "(post hoc)" in the six-window table.
+- Metric 3 appears unlabelled in "R1 versus R3/R4" (1.28 / 1.22 / 0.97).
+- Metrics 3 and 4 appear unlabelled in the R1 weekly table: the second number in the "Peak effective accounts (median); peak / non-peak" row, and the "Peak active per eligible account" row.
+- In all those places they are exploratory post hoc metrics. Every other row of those tables is a prospectively defined diagnostic: medians of effective and active accounts at peaks and non-peaks, top-k shares, burstiness, time-of-day, the four ρ̄ components, the dispersion index and the randomized aggregate comparison.
+
+**Other Step 8 decisions.** Both were made by the assistant during implementation, were not preapproved, and have been accepted on review.
+- **One-day transition periods excluded.** R2 W1's real-only one-day `transition_day` and the `pre_transition`/`post_transition` periods were excluded from the randomized aggregate comparison. No randomized artifacts exist for them, and a one-day period has no leave-one-day-out baseline. The exclusion was introduced after a NaN warning in the first run.
+- **Week-level top ten.** For week-level peak composition, "outside the top ten" uses the ten accounts with the largest totals within that week, defined independently for each week. The prospective definitions did not say whether the weekly top ten should be the week's own or the full window's.
+
+**Interpretive rule carried forward.** A variance decomposition is not a p99 decomposition. R2 W3 is the reference case: whole-day rotation removes 35% of aggregate raw variance while its input p99 rises (whole-day reduction −1.65%).
+
+## Step 9 proposal: temporal-scale sensitivity of p99 to short-timescale synchronization (proposed December 6, 2026; NOT executed; awaiting approval)
+
+**Research question.** Can the sensitivity of aggregate input and output p99 demand to short-timescale cross-account synchronization be distinguished from its sensitivity to longer-timescale demand structure?
+
+**Status and limits.**
+- Nothing below has been implemented or run. No draw, offset table or diagnostic draw has been generated.
+- Neither counterfactual is a causal decomposition or a feasible provider demand-management intervention. Both are descriptive sensitivity analyses of fixed historical traces.
+
+### Proposed counterfactuals
+
+Notation: minute index m ∈ {0, …, n − 1} from the window start (a UTC midnight, so days and clock hours align with the grid), day d = ⌊m/1440⌋, minute of day t = m mod 1440, hour index H = ⌊m/60⌋, minute of hour u = m mod 60. Each account a receives one offset per draw, o_a ∈ {0, …, 1439}.
+
+**A. Within-hour circular rotation (primary).** The new index is 60H + ((u + b_a) mod 60), with b_a = o_a mod 60.
+- **Preserved exactly, in every draw:**
+  - every account's total in every clock hour (each of the 336 hours), for every measure;
+  - hence every account's hour-of-day profile, daily totals, weekly totals and period total;
+  - the aggregate hourly series, which is identical to the real one, and with it all cross-account covariance at the hour scale and above (day-to-day co-movement, shared daily rhythm, growth);
+  - each account's within-hour sequence up to one cyclic phase shift that is the same in every hour;
+  - all within-account pairs separated by a multiple of 60 minutes, so the lag-60 autocorrelation is unchanged.
+- **Disrupted:**
+  - the alignment of each account's minute phase with the clock and with other accounts, and so within-hour cross-account co-movement;
+  - with independent uniform b_a, the expected within-hour cross-account covariance is exactly zero.
+- **Boundary and serial structure:**
+  - one seam per hour: original minute :59 becomes adjacent to minute :00 of the same hour, and the original adjacency across each hour boundary is broken;
+  - 336 of the 20,159 lag-1 pairs change, so short-lag autocorrelation is altered only at seams;
+  - high-demand episodes crossing an hour boundary are split into pieces within their own hours.
+
+**B. Within-day circular rotation (secondary).** The new index is 1440d + ((t + o_a) mod 1440).
+- **Preserved exactly, in every draw:**
+  - every account's daily totals for every measure, and hence its weekly and period totals;
+  - the aggregate daily series, and with it day-to-day cross-account covariance and growth;
+  - each account's within-day sequence up to one cyclic phase shift that is the same every day;
+  - all within-account pairs separated by a multiple of 1440 minutes.
+- **Disrupted:**
+  - each account's clock-time phase: its hour-of-day profile is circularly shifted by o_a minutes, so the shared daily rhythm, hour-scale intra-day alignment and within-hour alignment are all broken;
+  - the expected within-day cross-account covariance is exactly zero.
+- **Boundary and serial structure:**
+  - one seam per day: minute 23:59 becomes adjacent to 00:00 of the same day, and adjacency across midnight is broken;
+  - episodes crossing midnight are split.
+
+**How the ladder of counterfactuals nests** (from real to most disruptive):
+- **Real.**
+- **A** preserves hourly totals.
+- **B** preserves daily totals.
+- **Existing random-minute** shifts whole days, adds the same within-day offset o_a, and wraps across midnight. It preserves only each account's period total and circular sequence.
+- **Existing whole-day** preserves within-day order but breaks day alignment. It is a different axis, not a rung of this ladder.
+
+**Joint and companion vectors.** One index map is applied to the whole account-minute row. Input tokens, output tokens, request count and, where available, offered and jointly-missing-token request counts therefore move together:
+- the joint (input, output) value of every account-minute is preserved, as is the alignment of the companion counts;
+- account-level and aggregate totals are exact, because all quantities are integers summed far below 2^53;
+- each draw is validated with exact equality checks. For A: aggregate hourly totals equal real for all five measures. For B: aggregate daily totals equal real. For both: per-period totals equal real.
+- Companions:
+  - R2 W2–W3, R3 and R4 include offered and missing-token counts, as their saved runs did.
+  - R1's saved runs held only request count, input and output. The R1 offered derivative (`jointly_missing_it_ot_requests`) exists, so offered companions can be added; I recommend adding them.
+
+**Sparse processing.** This is identical to the existing engine (`src/expanded_rotation.py`):
+- read the positive account-minute rows of the existing primary-cap derivative within the window;
+- join a one-row-per-account offset table;
+- compute the new index with integer SQL arithmetic;
+- group by the new index, then left-join to the complete minute grid, so zero minutes are implicit.
+
+There is no densification and no per-account-hour offset table, and only the aggregate minute vectors are written. No account-level randomized trajectories are retained.
+
+**Offset generation (recommended: coupled to existing draws).**
+- o_a is the existing named stream `within_day`: Uniform{0, …, 1439}, Python `random.Random` seeded with SHA-256(master_seed | draw_index | "within_day"), consumed once per account in each window's existing shared account order.
+- b_a = o_a mod 60 is exactly Uniform{0, …, 59}, because 1440 = 24 × 60, and is independent across accounts.
+- Master seeds and draw indices 0–99 are those of the saved runs: R1 42, R2 W2 5202, R2 W3 5203 b07fc85b10ad, R3 5301, R4 5401. Each new draw therefore reuses exactly the within-day phase that the saved random-minute draw with the same index used.
+- No other stream is consumed.
+- **Alternative:** a new independent stream `within_hour`. Contrasts would then be index-paired only.
+
+**Matched comparisons.**
+- **A − B, coupled.** B equals A followed by a shift of each hour block by ⌊o_a/60⌋ hours, except the minutes that wrap past :59, which move into the next hour. The contrast is dominated by hour-scale intra-day realignment, including the shared daily rhythm.
+- **B − saved random-minute, coupled.** Same within-day phase; random-minute additionally shifts whole days and crosses midnight. The contrast reflects day realignment given the same phase.
+- **A or B against saved whole-day, top-10-fixed or within-week.** These use different streams, so the contrasts are index-paired only: valid, but with no variance reduction.
+- **Against real:** reductions and excesses as in Step 7.
+- **Precondition.** Coupling with saved vectors holds only if account order and seeds are reproduced. Before draw 0, the account-order digest must equal the saved run identity's digest (R1 `2e558ae20c20…`, R2 W2 `6899f6c23eb7…`, R2 W3 `…`, R3 `043ad73db042…`, R4 `a21c5a60e9ab…`). Any mismatch stops the run.
+- **Recommended in-run control:** a `random_minute` replica in the same run (same streams). Its vectors must hash-equal the saved random-minute vectors draw by draw. This verifies the coupling bit for bit and gives an in-run coupled comparator. It re-generates an existing experiment into a new directory without modifying the saved one, so it needs explicit approval.
+
+**Outcomes and convergence (unchanged conventions).**
+- **Exact p99:** x_(ceil(0.99n)), zeros included. Gating outcomes are full-period p99 and max of input, output, request count and, where present, offered request count.
+- **Gating paired contrasts:** A − B and B − random_minute (coupled, in-run).
+- **Non-gating:** week 1/week 2 statistics (both rotations stay within weeks) and index-paired contrasts against saved whole-day and within-week draws.
+- **Prospective criterion** (`src/b3_convergence.py`, unchanged): stability |mean₁₀₀ − mean₇₅| ≤ 1% of real; precision MCSE₁₀₀ ≤ 0.2% of real. If it is not met there is no automatic extension; extensions are reported in increments of 25 and need approval.
+
+**Expected variance changes, derived exactly from the accepted Step 8 identities.** This is analytic, not a result.
+- Under A, E[Var(S_A)] = Var(S) − (within-hour net covariance), exactly.
+- Under B, E[Var(S_B)] = Var(S) − (within-day net covariance), where within-day net covariance = raw net covariance − daily net covariance / 1440².
+
+| Expected aggregate variance change (% of real) | R1 | R2 W1 | R2 W2 | R2 W3 | R3 | R4 |
+|---|---:|---:|---:|---:|---:|---:|
+| A within-hour: input / output | −5.8 / −3.8 | −2.2 / −2.8 | −3.8 / −4.1 | −13.1 / −4.5 | −5.4 / −6.1 | −4.4 / −8.9 |
+| B within-day: input / output | −27.7 / −16.8 | −11.4 / −12.6 | −8.6 / −5.5 | −45.3 / −15.7 | −64.2 / −58.9 | −72.6 / −72.7 |
+
+- **Check.** The same arithmetic predicts the saved random-minute draws: raw net-covariance share against the observed mean variance change is 96.9 vs 97.0% (R1), 75.2 vs 75.3% (R3) and 83.2 vs 83.2% (R4).
+- **Implication for A.** The expected variance effect is nearly the same for R1, R3 and R4 (4–6% of input variance), so variance cannot distinguish them. The information A adds is entirely in how p99 and max respond. W3 shows that response cannot be inferred from variance.
+- **Implication for B.** In R3/R4, B is dominated by removal of the shared daily rhythm (59–68 pp of the expected change is hour-scale within-day structure). B therefore does not isolate short-timescale synchronization and should be read mainly through the coupled A − B and B − random-minute contrasts.
+
+### Scope
+
+- **Primary set: R1, R3, R4.** These were fixed by the user, not chosen by outcome.
+- **Concentrated comparison: include R2 W2 *and* R2 W3 together.** Both are few-account workloads with 2–4 effective accounts per minute. Including only one, after Step 8 showed W3's variance/p99 sign mismatch and W2's negative whole-day effect, would be outcome-informed selection; including both avoids choosing. They test the method where draw-to-draw variation is driven by a few dominant accounts' phases. Expect larger MCSE relative to effect.
+- **R2 W1: optional.** Neither rotation moves demand across days, so the mixed transition day is not blended into other days. W1's full-window statistics still mix two regimes (Step 8), and its per-draw cost is the highest. Including it removes all window selection.
+- **Draws: 100 per window, at the saved draw indices 0–99.** No smaller design is needed for cost reasons.
+
+### Computational requirements (estimates from saved run events, not measured for these transforms)
+
+- **Saved per-draw compute** (all experiments in a draw):
+  - R1: 5.1 s for 4 experiments;
+  - R3: 2.8 s, R4: 2.1 s, R2 W2: 2.5 s, for 5 experiments each;
+  - R2 W1: 15.4 s.
+  - Peak RSS was at most 2.4 GB, with no spill.
+- **Projected per-draw cost** for A, B and the random-minute replica (three rotations): R1 ≈ 4 s; R2 W2, R2 W3, R3 and R4 ≈ 1.5 s each; R2 W1 ≈ 9 s.
+- **Projected totals for 100 draws:**
+  - R1 ≈ 7 min, each of the other four ≈ 2–3 min, about 17 min for five windows;
+  - about 15 min more with R2 W1.
+- **Storage:** about 1.3–1.5 MB per draw, at most 0.8 GB in total. 190 GB is free.
+- **Safeguards:** unchanged (existing runner): DuckDB memory limit, temp-directory cap, per-draw atomic checkpoints, resume, watchdog, RSS and temp sampling, run-identity and implementation fingerprints, and refusal to overwrite. A one-draw timing check on R4 would be reported before the remaining draws only if R1's projected cost exceeded about 30 minutes.
+
+### Necessary implementation changes (not made)
+
+1. **`src/expanded_rotation.py`:**
+   - transforms `within_hour_circular` and `within_day_circular`;
+   - experiment definitions;
+   - `OFFSET_DISTRIBUTIONS` text;
+   - `needed_streams` (the `within_day` stream for both);
+   - `mapped_index_sql` cases;
+   - `period_labels` (full, first_half, second_half);
+   - per-draw invariant checks (aggregate hourly or daily totals equal real for every measure).
+2. **R1 on the expanded engine.**
+   - Build a window spec and source set from the Step 2 primary, sensitivity-163840 and offered derivatives.
+   - Assert that the tier-0 account order equals the saved R1 ascending-user_id digest. Offered-only accounts are appended after the primary accounts and do not change their offsets.
+   - Alternatively, add the transforms to the round-1 engine. I do not recommend this, because it would mean two implementations.
+3. **`src/b3_convergence.py`:** add the two coupled gating contrasts. The criterion itself is unchanged.
+4. **New launcher** `scripts/run_step_9_temporal_scale.py`, with outputs in a Git-excluded `outputs/step_9_temporal_scale/`, plus an analysis module that reuses the Step 7 `outcome_summary`/`paired_contrast` alignment checks and loads saved vectors read-only.
+5. **Synthetic tests:**
+   - the maps are bijections within each hour or day;
+   - per-account hourly or daily totals are preserved;
+   - aggregate hourly or daily series equal real;
+   - lag-60 or lag-1440 pairs are preserved;
+   - b = o mod 60 coupling;
+   - replica equality with the round-1 random-minute mapping;
+   - enumeration over all 60 offsets reproduces E[Var] = Var − within-hour net covariance exactly.
+6. **Scale:** about 500–700 lines including tests. Regression suite run, code and docs committed separately, no push.
+
+### Interpretive limitations
+
+- These are sensitivity analyses on fixed traces. They are not causal decompositions, mechanisms identified, or interventions a provider could implement.
+- **One offset per account per draw.** Each account's own within-hour (A) or within-day (B) pattern is kept and only its phase moves. Accounts sharing a recurring minute-of-hour pattern stay aligned with probability 1/60 per pair. Independent per-account-hour offsets would also destroy each account's own regularity; that design is not proposed.
+- **Seams.** Clock-hour and UTC-midnight seams are artificial. Episodes crossing them are split, and their boundaries are arbitrary relative to users' local time.
+- **Minute timestamps are request-start minutes.** Within-hour alignment concerns arrival-minute demand vectors, not concurrent processing load.
+- **Effects may be small.** A's expected variance change is 4–9%, so the p99 response may be small relative to its MCSE. The precision criterion may fail for max statistics, as before.
+- **Six (or five) windows.** No cross-window regression, and no generalization beyond these traces.
+- **Coupling.** Coupled offsets make A, B and random-minute draws dependent. Inference uses per-draw contrasts; experiments are not pooled as if independent.
+- **Concentrated windows.** Results there are driven by a handful of accounts' phases.
+
+### Recommendation
+
+- **Worth conducting before capacity modeling, with A (within-hour) as the primary experiment.** It is the only proposed counterfactual that holds every hour-scale and coarser structure fixed, including the aggregate hourly series, while disrupting finer alignment. Its expected variance effect is known and is about the same across R1, R3 and R4, so any difference in p99 response is information variance cannot provide. The cost is modest: about 17 minutes of compute plus implementation and tests.
+- **Include B as a cheap secondary bridge to the existing random-minute results**, with low interpretive weight.
+- **Decisions requested:**
+  1. approval to implement and run;
+  2. windows: R1, R3, R4, R2 W2 and R2 W3 (recommended), with or without R2 W1;
+  3. coupled offsets (recommended) or an independent stream;
+  4. the random-minute replica as an in-run reproduction control (recommended);
+  5. adding R1 offered and missing-token companions (recommended).
