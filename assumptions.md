@@ -190,3 +190,20 @@ Use replica-level sustainable capacity and round up to whole replicas. Compare r
 | Missing-token p99 | Not a gating convergence outcome; MCSE reported descriptively | Criterion unchanged |
 | Capacity handoff | Use the saved joint (input, output) minute vectors per draw; compute any capacity statistic per minute before summarizing | Marginal p99s cannot be summed or converted separately; precision of derived outcomes must be assessed then |
 | Request-level preservation | 31 round-1/2 request-level sources: recorded sizes unchanged; bytes not re-verified | Rereading not authorized |
+
+## Step 8 mechanism diagnostics (December 6, 2026)
+
+| Item | Decision | Basis / limitation |
+|---|---|---|
+| Data scope | Existing primary-cap account-minute derivatives, saved randomized aggregate vectors, Step 3/6/7 summaries only; accounts never matched across rounds | No request-level reread, filtering, randomization, acquisition or remote access |
+| Definitions | Fixed in commit 7bca671 before any result | Exploratory and descriptive; six windows give no basis for regression or causal attribution |
+| Post hoc additions | Burst-indicator ρ̄ (size-neutral form of the dispersion index), between-day variance share, peak/non-peak effective ratio, peak active per eligible account | Added after first results were seen; outputs regenerated deterministically; predefined metrics unchanged and still reported |
+| Variance identity | ρ̄ = σσ-weighted mean pairwise correlation (exact); four components (raw, leave-one-day-out ToD residual, within-hour residual, daily totals) | A variance decomposition is not a p99 decomposition (W3: variance falls 35% under rotation while p99 rises); leave-one-day-out baselines are noisy with 6 or 13 other days and cannot follow trends |
+| Between-day component | Common day-level co-movement includes growth and any other shared day effects | Growth cannot be separated from other shared day effects with these data |
+| Randomized comparison | Aggregate variance changes = net covariance changes for whole-day, top-10-fixed and within-week rotations; random-minute preserves only raw account variances | Account-level randomized composition, burst counts and correlations are impossible without reconstructed trajectories (not authorized) |
+| Eligibility | f = 1% primary; 0.5% and 5% reported; all accounts enter aggregates and identities | Eligible accounts hold 96.8–99.6% of demand |
+| Burst criteria | All 15 criterion × eligibility combinations reported; primary x > 3μ, f = 1% | Mean-based criteria are affected by trends (μ is a period mean); no criterion removes day-level co-movement; peak selection mechanically raises concurrence |
+| Week peak composition | Each period's own top ten defines "outside top 10" | Choice not fixed in the prospective definitions |
+| Time-of-day similarity | 24-hour profiles summed over days; sampled pairwise correlations (400 accounts; seeds 8802/8803) | Sparse accounts have noisy profiles; no all-pairs matrix |
+| R1 weeks | One comparison of two weeks | Not a causal identification of growth; round-2 42-day results remain supporting evidence |
+| Missingness | Not examined in Step 8 | Covered in Step 7 §9; R1 lacks minute-level missingness fields |

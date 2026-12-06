@@ -3736,3 +3736,193 @@ Cells are outcomes meeting the criterion out of those monitored. Every stability
 - Sizes: R1 50.0M rows; round-2 W1 70.7M (1.8 GB); W2/W3/R3/R4 10.5–13.6M.
 - The lag-60 self-join is the most expensive step. It will first be timed on R4 (output not inspected) and, if W1's projected cost exceeds about 20 minutes, reported before running.
 - No new randomization infrastructure.
+
+## Step 8 results: mechanisms behind cross-window alignment heterogeneity (December 6, 2026; descriptive, exploratory)
+
+**Scope and provenance.**
+- Inputs: the existing primary-cap account-minute derivatives listed in the prospective definitions above, the saved randomized aggregate minute vectors (R1 200 draws; R2 W1–W3, R3, R4 100 each), Step 7 `outcomes_all.csv`, the Gate D cross-round concentration JSON and the R1 Step 3 summary.
+- Nothing else was read. No request-level source was read, and nothing was filtered, randomized, acquired or accessed remotely. Accounts were never matched across rounds, and every existing artifact is unchanged.
+- Code: `src/mechanism_diagnostics.py`, `scripts/run_step_8_mechanisms.py` (`real`, `randomized`, `report`) and `tests/test_mechanism_diagnostics.py` (8 synthetic tests). The tests check every sparse SQL path against a dense brute-force reference, check whole-day rotation invariance of account variances, and check the burst-indicator identity.
+- Outputs (Git-excluded): `outputs/step_8_mechanisms/real_<window>.json`, `randomized_<window>.json`, and `report/` (`mechanism_table.csv`, `weekly_mechanism_table.csv`, `burst_criterion_sensitivity.csv`, `mechanism_tables.md` and four figures).
+
+**Resources.**
+- The R4 timing run took 9 s for all three periods, input and output. The lag-60 join was not a bottleneck, so the projected W1 cost was far below the 20-minute threshold.
+- The remaining five windows took 189 s in total (W1: 107 s). Peak RSS was 3.7 GB under the 2 GB DuckDB limit with 4 threads. The randomized comparison took about 8 s.
+
+**Deviations from the prospective definitions (all disclosed; no predefined quantity was dropped or redefined):**
+1. *Post hoc metrics, added after the first results were seen.* The first set of results was computed and inspected, then regenerated from the same inputs, deterministically, to add these metrics. Every predefined metric is unchanged between the two runs.
+   - **Burst-indicator synchrony.** The variance identity applied to the 0/1 burst indicators: the σσ-weighted mean pairwise correlation of indicators. It is the population-size-neutral form of the predefined dispersion index, which grows roughly in proportion to the number of eligible accounts for a fixed pairwise correlation.
+   - **Between-day variance share:** Var(daily total/1440) / Var(minute demand).
+   - Two simple ratios of predefined quantities: the median effective accounts at peaks over non-peaks, and the median active accounts at peaks over eligible accounts.
+2. *Randomized comparison periods.* The randomized comparison was restricted to the periods present in the draws: full, first_half and second_half. The R2 W1 real file also contains one-day `transition_day` and pre/post periods with no draws. Their leave-one-day-out baseline is undefined (D − 1 = 0), which produced a NaN warning in the first run.
+3. *Week rows.* The definitions did not say whether weekly peak composition uses the period's own top ten, so I chose the period's own top ten.
+
+### Six-window mechanism table (full 14-day period, primary-cap input tokens; `report/mechanism_table.csv`)
+
+| | R1 | R2 W1 | R2 W2 | R2 W3 | R3 | R4 |
+|---|---:|---:|---:|---:|---:|---:|
+| Whole-day input-p99 reduction % (Step 7) | 19.72 | 7.66 | −2.21 | −1.65 | 3.39 | 5.89 |
+| Random-minute reduction % (Step 7) | 23.40 | 8.47 | −1.50 | −0.58 | 10.70 | 14.24 |
+| Within-week reduction % (Step 7) | 11.51 | 7.94 | 0.28 | −0.90 | 3.57 | 3.01 |
+| Effective input accounts (period, Gate D) | 65.2 | 27.6 | 2.2 | 2.9 | 86.2 | 386.2 |
+| Eligible accounts f ≥ 1 % (demand share) | 41,303 (0.983) | 86,464 (0.968) | 9,098 (0.996) | 9,576 (0.995) | 11,253 (0.984) | 9,701 (0.975) |
+| **Peak composition** (median minute; peak / non-peak) | | | | | | |
+| Active accounts | 3,152 / 2,487 | 5,040 / 3,859 | 621 / 580 | 664 / 606 | 872 / 656 | 643 / 523 |
+| Peak active per eligible account (post hoc) | 0.076 | 0.058 | 0.068 | 0.069 | 0.078 | 0.066 |
+| Effective accounts per minute | 80.0 / 62.7 | 98.0 / 67.8 | 2.0 / 2.2 | 4.2 / 2.8 | 83.4 / 68.5 | 156.5 / 161.8 |
+| Top-1 share | 0.109 / 0.123 | 0.099 / 0.120 | 0.714 / 0.672 | 0.471 / 0.600 | 0.094 / 0.099 | 0.054 / 0.046 |
+| Top-10 share (peak / 1,000 sampled non-peak) | 0.148 / 0.170 | 0.117 / 0.143 | 0.767 / 0.734 | 0.684 / 0.676 | 0.197 / 0.227 | 0.155 / 0.162 |
+| Share outside period top 10 (peak mean / all-minute mean) | 0.869 / 0.840 | 0.882 / 0.724 | 0.249 / 0.288 | 0.346 / 0.349 | 0.840 / 0.828 | 0.916 / 0.931 |
+| Burst-account demand share, primary criterion (peak / all) | 0.801 / 0.760 | 0.843 / 0.691 | 0.255 / 0.287 | 0.439 / 0.347 | 0.807 / 0.783 | 0.892 / 0.890 |
+| **Account burstiness** (eligible; demand-weighted p50 unless noted) | | | | | | |
+| CV (unconditional) — demand-weighted / account p50 | 3.46 / 5.82 | 4.47 / 6.73 | 0.21 / 5.36 | 0.13 / 5.43 | 3.53 / 5.79 | 4.03 / 5.89 |
+| Conditional (active-minute) CV | 0.62 | 0.56 | 0.21 | 0.11 | 0.62 | 0.61 |
+| Active fraction | 0.113 | 0.064 | 1.000 | 0.994 | 0.110 | 0.083 |
+| Peak-to-average | 48.3 | 60.7 | 1.4 | 1.3 | 45.1 | 55.1 |
+| ACF lag 1 / lag 60 (demand-weighted mean) | 0.46 / 0.22 | 0.48 / 0.31 | 0.80 / 0.63 | 0.76 / 0.36 | 0.50 / 0.20 | 0.40 / 0.14 |
+| **Time of day** | | | | | | |
+| Aggregate hourly CV (24 bins) | 0.047 | 0.033 | 0.035 | 0.029 | 0.077 | 0.093 |
+| Leave-account-out profile r (demand-weighted mean) | 0.16 | −0.11 | 0.20 | 0.09 | 0.20 | 0.16 |
+| Peak-hour resultant (demand-weighted) | 0.10 | 0.28 | 0.65 | 0.64 | 0.18 | 0.21 |
+| Sampled mean pairwise profile r (uniform / demand-weighted) | 0.004 / 0.003 | 0.011 / 0.003 | 0.002 / 0.003 | 0.011 / 0.010 | 0.004 / 0.022 | 0.003 / 0.014 |
+| **Synchronization** (σσ-weighted mean pairwise correlation ρ̄) | | | | | | |
+| Raw | 0.00208 | 0.00381 | −0.00125 | 0.00196 | 0.00067 | 0.00090 |
+| Time-of-day adjusted | 0.00220 | 0.00431 | −0.00175 | 0.00188 | 0.00033 | 0.00058 |
+| Within-hour (sub-hourly) | 0.000177 | 0.000134 | 0.000580 | 0.000967 | 0.000067 | 0.000064 |
+| Daily totals | 0.0351 | 0.0720 | −0.0323 | −0.0055 | 0.0031 | 0.0041 |
+| Net covariance / aggregate variance: raw, ToD-adjusted, within-hour | 0.97, 0.97, 0.77 | 0.88, 0.88, 0.79 | −0.13, −0.18, 0.21 | 0.40, 0.37, 0.41 | 0.75, 0.61, 0.26 | 0.83, 0.76, 0.27 |
+| Aggregate ToD-adjusted variance / raw; within-hour / raw | 1.06; 0.075 | 1.14; 0.027 | 1.06; 0.18 | 1.04; 0.32 | 0.61; 0.21 | 0.71; 0.16 |
+| Between-day variance share of raw (post hoc) | 0.70 | 0.87 | 0.50 | 0.12 | 0.14 | 0.12 |
+| **Simultaneous bursts** (primary x > 3μ, f ≥ 1 %) | | | | | | |
+| Dispersion index (predefined; grows with population size) | 60.4 | 1,044.7 | 7.2 | 10.1 | 8.4 | 9.9 |
+| Burst-indicator ρ̄ (post hoc, size-neutral) | 0.0016 | 0.0132 | 0.0007 | 0.0010 | 0.0007 | 0.0010 |
+| Mean burst count, peak / all minutes | 1.31 | 1.85 | 1.07 | 1.11 | 1.31 | 1.26 |
+| **Randomized aggregate comparison** ((real − mean randomized) aggregate variance, % of real) | | | | | | |
+| Whole day: raw / ToD-adjusted / within-hour / daily | 89.3 / 96.6 / 69.3 / 99.2 | 86.8 / 87.8 / 72.6 / 88.2 | −16.1 / −18.2 / 19.9 / −43.6 | 35.1 / 37.5 / 37.7 / −37.7 | 32.3 / 59.8 / 22.4 / 82.0 | 46.5 / 75.6 / 23.5 / 91.3 |
+| Top-10 fixed, raw | 88.9 | 87.2 | 0.6 | 41.5 | 30.8 | 45.8 |
+| Within week, raw | 49.5 | 48.9 | 12.9 | 33.7 | 30.9 | 41.2 |
+| Random minute, raw | 97.0 | 87.9 | −13.0 | 41.2 | 75.3 | 83.2 |
+| Aggregate hourly CV: real / whole-day mean / random-minute mean | 0.047 / 0.047 / 0.007 | 0.033 / 0.033 / 0.014 | 0.035 / 0.035 / 0.027 | 0.029 / 0.029 / 0.014 | 0.077 / 0.077 / 0.015 | 0.093 / 0.093 / 0.012 |
+
+**Reading notes.**
+- **Which rotations measure covariance change.** Whole-day, top-10-fixed and within-week rotations keep every account's raw, time-of-day-adjusted, within-hour and daily variances, so the variance changes in the randomized rows are exactly changes in net cross-account covariance (tested synthetically). Random-minute keeps only raw account variances.
+- **Sanity check.** Whole-day rotation leaves the aggregate hourly profile unchanged (identical hourly CV), as it must.
+- **Variance changes are not p99 changes.** R1's whole-day rotation removes 89% of aggregate raw variance but reduces p99 by 19.7%. R2 W3's rotation removes 35% of raw variance, yet its p99 *rises* (−1.65% reduction).
+- **ToD-adjusted variance can exceed raw.** It is above 1× raw for R1 and round 2 because a leave-one-day-out baseline cannot follow a trend: subtracting it adds variance rather than removing it.
+
+### Burst-criterion sensitivity (all 15 criterion × eligibility combinations, every window and period; `report/burst_criterion_sensitivity.csv`)
+
+- **Burst-indicator ρ̄.** R1's ρ̄ exceeds both R3's and R4's under every criterion:
+  - mean criteria (k = 2, 3, 5): R1 0.0014–0.0021 vs R3 0.0006–0.0012 and R4 0.0008–0.0018;
+  - residual criterion: 0.0009–0.0010 vs 0.0003 and 0.0004–0.0007;
+  - median criterion: 0.0004–0.0006 vs 0.0001 and 0.0002–0.0003.
+  The ratio is about 1.2–3.5× for the mean and residual criteria and larger for the median criterion (imprecise at four-decimal rounding); it is smallest at f = 5%.
+- **Peak concentration of bursts** (mean count at peaks / all minutes): R1 1.27–1.34 vs R3 1.27–1.33 and R4 1.25–1.30 under the mean criteria. This is not distinctive. It is higher for R1 under the median (2.2–2.3 vs 1.3 / 1.4) and residual (1.49–1.54 vs 1.32–1.37 / 1.28–1.33) criteria.
+- **Burst share of peak demand:** R1 0.54–0.85 vs R3 0.54–0.84 and R4 0.58–0.94 under the mean criteria. This is not distinctive.
+- **Selection effect.** Peaks are selected on aggregate demand, so burst concurrence at peaks is mechanically elevated everywhere: the peak/all ratio exceeds 1 in all 90 window-criterion cells. No criterion removes common day-level movement, which the leave-one-day-out baseline does not absorb.
+
+### R1 versus R3/R4
+
+- **Peak breadth is not distinctive.**
+  - At peaks, R1 has more active accounts (3,152 vs 872 / 643). Per eligible account this is the same scale: 0.076 vs 0.078 / 0.066.
+  - The peak/non-peak ratio of effective accounts is 1.28 vs 1.22 / 0.97.
+  - The share outside the top 10 at peaks is 0.87 vs 0.84 / 0.92.
+  - R1's peaks therefore do **not** show broader simultaneous participation than R3's relative to population size. R4's peaks are as diverse as its ordinary minutes.
+- **Account burstiness is not distinctive.** Demand-weighted CV, conditional CV, active fraction, peak-to-average ratio, episodes per day and autocorrelation are similar across the three windows. If anything R4's accounts are burstier.
+- **Daily rhythm is weaker in R1.** The aggregate hourly CV is 0.047 vs 0.077 / 0.093. Time-of-day adjustment removes 39% and 29% of R3's and R4's aggregate variance and none of R1's. Removing the shared daily rhythm halves R3's raw ρ̄ (0.00067 → 0.00033) and lowers R4's by about a third (0.00090 → 0.00058), but leaves R1's unchanged (0.00208 → 0.00220).
+  - This is consistent with the larger gap between the random-minute and whole-day results in R3/R4: 7.3 and 8.3 pp, against 3.7 pp for R1. Random-minute rotation flattens the hourly profile (CV ≈ 0.01), while whole-day rotation preserves it.
+  - Descriptive consistency only, not causal attribution.
+- **Residual synchronization is distinctive.**
+  - ToD-adjusted ρ̄ is 0.0022 vs 0.0003 / 0.0006.
+  - Within-hour ρ̄ is 0.000177 vs 0.000067 / 0.000064, about 2.7×.
+  - With about 4× more eligible accounts, the same small pairwise correlation becomes a much larger aggregate share. Net covariance is 77% of R1's within-hour aggregate variance against 26–27%, and whole-day rotation removes 69% of R1's within-hour aggregate variance against 22–23%.
+- **Day-scale co-movement is distinctive and dominates R1's variance.**
+  - The between-day share of variance is 0.70 vs 0.14 / 0.12, and daily ρ̄ is 0.035 vs 0.003 / 0.004.
+  - Within-week rotation, which keeps each week's days in their week, cuts R1's raw-variance change from 89.3% to 49.5% (−40 pp). For R3 and R4 the cuts are only 1.4 and 5.3 pp. The corresponding whole-day minus within-week p99 reduction difference is +8.2 pp for R1, −0.2 pp for R3 and +2.9 pp for R4.
+- **Burst co-occurrence is modestly higher in R1** under all 15 criteria (burst-indicator ρ̄ 1.2–3.5× for mean and residual criteria). It is not more concentrated at peaks under the mean criteria.
+
+### R1 week 1 versus week 2 (`report/weekly_mechanism_table.csv`)
+
+| | Week 1 | Week 2 |
+|---|---:|---:|
+| Real input p99 (Step 3) | 38,359,644 | 51,860,749 |
+| Within-week input-p99 reduction % (Step 3, 200 draws) | 5.44 | 12.44 |
+| Daily active offered accounts, first → last day (Step 7 profile) | 29,655 → 36,472 (+23 %) | 36,595 → 41,261 (+13 %) |
+| Eligible accounts (f ≥ 1 %) | 34,341 | 41,149 |
+| Peak effective accounts (median); peak / non-peak | 59.7; 1.11 | 80.4; 1.13 |
+| Peak active per eligible account | 0.077 | 0.077 |
+| Demand-weighted CV p50 | 3.19 | 3.24 |
+| Aggregate hourly CV; leave-account-out profile r | 0.047; 0.14 | 0.051; 0.16 |
+| ρ̄ raw / ToD-adjusted / within-hour / daily | 0.0011 / 0.0012 / 0.00014 / 0.018 | 0.0017 / 0.0019 / 0.00025 / 0.029 |
+| Between-day variance share | 0.45 | 0.53 |
+| Burst-indicator ρ̄ (primary) | 0.0012 | 0.0010 |
+| Within-week (real − mean randomized) raw variance, % of real | 77.3 | 82.6 |
+
+- **What differs.** Week 2's larger within-week reduction coincides with stronger cross-account co-movement at both the day scale and the within-hour scale.
+- **What does not differ.** Peak breadth relative to population, account burstiness, the strength of the daily rhythm and burst co-occurrence are about the same in both weeks.
+- **Growth in active accounts was larger in week 1.** So account-count growth alone does not account for the week difference.
+- This is not a causal identification of growth effects. Two weeks give one comparison. The round-2 42-day attenuation results (Step 7 §8) remain the supporting evidence on longer-horizon nonstationarity.
+
+### Round 2 (accounts never matched to R1/R3/R4)
+
+- **W1 is nonstationary within the window.**
+  - In week 2, ordinary minutes are dominated by one account: median non-peak top-1 share 0.68 and 2.2 effective accounts. Peak minutes remain broad: 77 effective accounts, peak/non-peak ratio 35.6.
+  - Burst-indicator ρ̄ rises from 0.004 in week 1 to 0.025 in week 2.
+  - The full-window W1 statistics therefore mix two regimes, consistent with the known W1 transition (Step 5).
+- **W2 and W3 are few-account workloads.**
+  - About 2–4 effective accounts per minute, with near-always-active (active fraction ≈ 1), low-CV dominant accounts.
+  - Their peaks are driven by few accounts (median peak top-1 share 0.71 and 0.47), but ordinary minutes are equally or more concentrated. In W3, peaks are *less* top-1 dominated than ordinary minutes (0.47 vs 0.60).
+  - Daily totals covary negatively across accounts (net daily covariance −0.44 and −0.46 of aggregate daily variance).
+  - In W2, whole-day rotation raises aggregate variance by 16%. With the top 10 held fixed the change is +0.6%, so the negative covariance involves the top-10 accounts.
+  - In W3, rotation lowers aggregate variance by 35% while p99 rises. This is a direct example that variance and p99 can move in opposite directions.
+
+### Output tokens
+
+Output-token peak composition and synchrony follow the same pattern:
+- R1 output synchrony: raw 0.007, ToD-adjusted 0.008, against ≤ 0.001 for R3 and R4.
+- The one difference is R3, whose output peaks are more concentrated than its input peaks: median 40.5 effective accounts against 83.4, and top-1 share 0.14.
+- See `report/fig_peak_composition_output.png`.
+
+### What the randomized artifacts permit
+
+- **Possible:**
+  - aggregate variance changes per component (equal to net cross-account covariance changes for the rotations that preserve each account's series, which excludes random-minute for the non-raw components);
+  - aggregate hourly-profile amplitude;
+  - per-period comparisons for within-week draws.
+- **Impossible, so not attempted:**
+  - in randomized workloads: active and effective accounts per minute, top-k shares, burst counts and burst-indicator correlation, account-level peak composition, pairwise correlations;
+  - which accounts' realignment produces the p99 change;
+  - any per-account or per-pair decomposition;
+  - the ToD-adjusted, within-hour or daily covariance change under random-minute rotation (account variances are not preserved there).
+
+  These would need reconstructed randomized account trajectories, which are not authorized and were not produced.
+
+### Mechanism assessment
+
+| Candidate | Status | Evidence |
+|---|---|---|
+| Population size and concentration | **Unresolved** (supported only at the extreme) | Very few effective accounts (W2/W3, 2–3) coincide with no alignment effect and negative day-level covariance. Among diverse windows the ordering does not follow concentration: R4 has 386 effective accounts and a 5.9% reduction; R1 has 65 and 19.7%. A larger eligible population magnifies a given ρ̄ into a larger aggregate covariance share. |
+| Account burstiness | **Contradicted** as what distinguishes R1 | Similar CV, PAR, active fraction, episodes and ACF across R1, R3 and R4; R4 is burstier. |
+| Shared daily rhythm | **Supported** as consistent with the random-minute vs whole-day gap; **contradicted** as an explanation of R1's whole-day effect | R3/R4 have stronger rhythms and larger gaps. Whole-day rotation preserves the hourly profile, and R1's rhythm is the weakest of the diverse windows. |
+| Residual (ToD-adjusted, within-hour) synchronization | **Supported** descriptively as distinguishing R1 | ρ̄ is about 2.7× higher within hours and 4–7× higher ToD-adjusted. Whole-day rotation removes 69% vs 22–23% of within-hour aggregate variance. Not a p99 decomposition. |
+| Simultaneous bursts | **Weakly supported** | Burst-indicator ρ̄ is 1.2–3.5× (mean, residual) or more (median) higher in R1 under every criterion, but not more peak-concentrated under the mean criteria. The predefined dispersion index mainly reflects population size. |
+| Growth and nonstationarity (day-scale co-movement) | **Supported**, but not sufficient on its own | The between-day share is 0.70 vs 0.12–0.14, and within-week rotation removes 40 pp of R1's variance change and 8.2 pp of its p99 reduction. But R1 retains 11.5% within weeks (3× R3/R4), and week 2's larger effect comes with smaller account growth. Common day-level movement cannot be separated into growth versus other shared day effects. |
+| Peak concentration / breadth | **Contradicted** for R1 vs R3 | Peak participation relative to population and the peak/non-peak effective-account ratio are similar. |
+| Missingness | **Not examined in Step 8** | Step 7 §9 reports missing-token measurement. R1 lacks the minute-level missingness fields. |
+
+### Research-ready interpretation
+
+- **The evidence is descriptive.** It comes from six windows, without regression or causal identification.
+- **What R1's large whole-day alignment effect coincides with:**
+  1. **Dominant day-scale co-movement.** 70% of R1's aggregate minute variance is between days, and its daily totals covary across accounts about 10× more strongly than R3's and R4's.
+  2. **Stronger within-hour co-movement.** It is about 2–3× stronger per account pair than in R3/R4 and, because R1 has roughly four times as many eligible accounts, a much larger share of aggregate within-hour variance.
+- **What it does not coincide with:** burstier accounts, broader peaks relative to population size, or a stronger shared daily rhythm.
+- **R3/R4's larger random-minute effect relative to whole-day** is consistent with their stronger shared daily rhythm.
+- **Round-2 W2/W3** are few-account workloads whose dominant accounts' daily totals move in opposite directions. The negligible-to-negative alignment there matches their negative cross-account covariance.
+- **These data cannot tell** which of R1's two co-movement scales matters more for p99, whether the day-scale component is growth or other shared day effects, or whether the pattern generalizes.
+
+### Recommended actions (none started)
+
+1. Review the post hoc additions (burst-indicator ρ̄, between-day share) and the period top-ten choice.
+2. If a finer attribution is wanted, a counterfactual that rotates only within each day (preserving day membership) would isolate within-day synchronization from day-scale co-movement. This would be a new experiment requiring approval and is not proposed for this stage.
+3. Stop here for review before infrastructure-capacity modeling.
