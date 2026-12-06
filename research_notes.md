@@ -853,3 +853,155 @@ The round-2-only interval established by metadata is now `[1970-02-20 21:26:10.8
 - Normalized timestamps are not verified historical calendar dates, and weekday identity remains unknown.
 
 No trace records, row-level queries, filtering, randomization, throughput, cache or GPU work was performed.
+
+## Step 4c: Gate A3 42-day feasibility and proposed round-2 acquisition plan (December 6, 2026; Gate A3 approved; acquisition pending approval)
+
+The user accepted Gate A2 and approved inspection of shards 11–12, with shard 13 only if shard 12 ended before `1970-05-02`. All earlier artifacts are unchanged: round-1 empirical outputs, the 200-draw experiment, the Gate A/A2 metadata files and the reference documents. All timestamps are normalized, not verified calendar dates.
+
+### Access performed
+
+- Same committed script `scripts/inspect_trace_footers.py` (unchanged, SHA-256 `115e878c…24e7`), the explicit approval flag, pinned revision `85722e694bf7bb8a5a5ccdf70424fa5998372467`, the capped reader (1 MiB) and full HTTP logging.
+- Requests, all successful with no retries:
+  - 1 `paths-info` `POST` → 200 (653-byte JSON body);
+  - 4 range `GET` → 206, redirected to `us.aws.cdn.hf.co`: 8-byte trailers plus footers of 222,910 bytes (shard 11) and 223,279 bytes (shard 12).
+- Total: 446,858 response-body bytes, within the ~0.45 MB expectation. Cumulative metadata over Gates A–A3: 2,456,931 bytes.
+- **Shard 13 was not inspected.** Shard 12 ends `1970-05-06 03:15:11`, after the window boundary.
+- No row data, column pages, full shards or request records were requested.
+- Provenance (Git-excluded): `outputs/step_4_gate_a3_footer_metadata.json`, SHA-256 `7ad5a6337dc874f89ca34be5bfe638aca6215fa152183f40e617859e4a6b16a0`. It holds the HTTP log, the `paths-info` response, per-row-group statistics and sizes, and the embedded script source.
+
+### Footer facts
+
+| Shard | File bytes | Rows | Row groups | `started_at` min → max | `rehash_round` | All-chute rows/day | 12-column bytes |
+|---|---|---|---|---|---|---|---|
+| 11 | 2,076,762,860 | 136,200,378 | 136 | 04-19 16:28:13.558118 → 04-27 23:48:43.446303 | all 2/2 | 16.40M | 2,073,078,018 |
+| 12 | 2,104,015,858 | 136,200,192 | 136 | 04-27 23:48:43.450769 → 05-06 03:15:11.035681 | all 2/2 | 16.73M | 2,100,346,628 |
+
+- Both shards have ordered, nonoverlapping row groups with complete statistics. The schema is identical to the approved 12-field source schema. All gaps between shards 2–12 are under 6 ms.
+- **No mixed-round row group exists anywhere in shards 4–12.** The only mixed group seen is shard 3 RG 85, before the baseline.
+
+### 42-day compatibility (metadata-verified)
+
+- The round-2-only interval by footer statistics is now `[1970-02-20 21:26:10.889931, 1970-05-06 03:15:11.035681]`.
+- **Baseline** `[1970-02-21, 1970-03-21)` and the **42-day window** `[1970-03-21, 1970-05-02)` both lie entirely inside it. All 727 window-overlapping row groups report `rehash_round` min/max 2/2.
+- No transition was inferred from mixed statistics; none was needed. These are writer-produced Parquet statistics, not row-level checks.
+- **Rule outcome:** the 42-day window is verified round-2-compatible and its resources are feasible (below), so it is **recommended**. The verified 28-day window `[03-21, 04-18)` remains the fallback. The first 14 days `[03-21, 04-04)` remain the directly comparable replication under the original selection rule. No boundary was chosen from demand patterns or expected results.
+- Round-2 account IDs are a separate identity space. Any round-2 experiment is independent of round 1, with no matching, merging or inference of individual identities across rounds.
+- **Still unverified:** DeepSeek-V3-0324 coverage on any round-2 day. Aggregate row counts and round statistics do not establish it.
+
+### Exact acquisition scope (metadata) and the 42- versus 28-day increment
+
+| Unit | Interval | Row groups (shard: RG range) | All-chute rows in those row groups | Exact 12-column compressed bytes |
+|---|---|---|---|---|
+| 42-day window | `[03-21, 05-02)` | 7: 18–135; 8–11: all; 12: 0–64 (727) | 728,070,665 | **11,063,646,933** |
+| 28-day window | `[03-21, 04-18)` | 7: 18–135; 8, 9; 10: 0–108 (499) | 499,734,863 | 7,577,449,438 |
+| Increment for 42 days | — | +228 | +228,335,802 | **+3,486,197,495 (+46.0%)** |
+| 14-day block 1 | `[03-21, 04-04)` | 7: 18–135; 8; 9: 0–11 (266) | 266,391,887 | 4,062,756,710 |
+| 14-day block 2 | `[04-04, 04-18)` | 9: 11–135; 10: 0–108 (234) | 234,344,448 | 3,529,913,881 |
+| 14-day block 3 | `[04-18, 05-02)` | 10: 108–135; 11; 12: 0–64 (229) | 229,337,274 | 3,501,506,569 |
+| Week 1 | `[03-21, 03-28)` | 7: 18–135; 8: 0–28 (147) | 147,216,719 | 2,261,962,173 |
+| Week 2 | `[03-28, 04-04)` | 8: 28–135; 9: 0–11 (120) | 120,176,640 | 1,816,721,524 |
+| Week 3 | `[04-04, 04-11)` | 9: 11–128 (118) | 118,173,696 | 1,765,678,531 |
+| Week 4 | `[04-11, 04-18)` | 9: 128–135; 10: 0–108 (117) | 117,172,224 | 1,779,355,526 |
+| Week 5 | `[04-18, 04-25)` | 10: 108–135; 11: 0–87 (116) | 116,170,938 | 1,756,141,492 |
+| Week 6 | `[04-25, 05-02)` | 11: 87–135; 12: 0–64 (114) | 114,167,808 | 1,760,134,332 |
+
+- All-chute traffic density across the window is not monotone: about 21.0M rows/day in week 1, then 17.2, 16.9, 16.7, 16.6 and 16.3M. Estimates below use these measured per-week densities.
+- **Boundary rereads:** extracting in seven 7-day blocks reads five row groups twice: shard 8 RG 28, shard 9 RG 11 and RG 128, shard 10 RG 108, and shard 11 RG 87. The six weekly projections sum to 11,139,993,578 bytes, which is **+76,346,645 bytes (+0.69%)** over the single-pass 42-day projection.
+- Shard 7 RG 18 straddles the baseline/window boundary. Its pre-`03-21` rows are transferred but filtered out and never retained, so the baseline remains reserved and unacquired.
+
+### Resource estimates for the recommended 42-day window
+
+- **Exact:** the bytes above.
+- **Conservative HTTP:** ×1.28 is the largest header-to-projection ratio observed so far; ×1.00 is the low end.
+- **Selected-model requests: estimates only.** Two scenarios: 70% of all-chute rows (the W1 share, upper) and 35% (illustrative lower). Actual coverage could be lower, including a stop-triggering zero.
+- **Execution anchors (W1 measurements):**
+  - 16.3 B per selected source row;
+  - derivative about 5.2–5.4 B per scoped request per token scenario, offered demand about 1.7 B per request;
+  - validation 4.8 s and about 0.23 GB peak temporary disk per million selected rows (493.5 s and 23.83 GB for 103.4M rows);
+  - filtering 881 s for five scenarios;
+  - draws 5.25 s for four experiments over 50.0M account-minute rows;
+  - RSS 2.29–2.46 GB under the 2 GB, one-thread DuckDB setting.
+
+| Quantity | 42 days (recommended) | 28 days (fallback) | 42 − 28 increment |
+|---|---|---|---|
+| Exact compressed bytes (seven-day-block total) | 11,139,993,578 | 7,623,717,754 | +3,516,275,824 |
+| HTTP estimate (×1.00–1.28) | 11.14–14.26 GB | 7.62–9.76 GB | +3.5–4.5 GB |
+| Selected-model requests (estimate) | 255–510M (week 1: 52–103M; weeks 2–6: 40–84M each) | 175–350M | +80–160M |
+| New immutable source Parquet (six or four weekly files) | 4.2–8.3 GB | 2.9–5.7 GB | +1.3–2.6 GB |
+| Required derivatives (131072, 163840, offered) | 3.1–6.4 GB | 2.2–4.4 GB | +0.9–2.0 GB |
+| Run directories (minimal robustness set) | about 2 GB | about 1.3 GB | +0.7 GB |
+| **Total new persistent storage** | **about 9–17 GB** | about 6–11 GB | +3–6 GB |
+| Temporary disk | ≤ about 24 GB per seven-day block (upper-scenario week 1 ≈ W1's 103M rows); extraction `COPY` measured about 0; 30 GB cap retained | same | none per block |
+| Peak process memory | 2.3–2.6 GB RSS (2 GB DuckDB cap, one thread) | same | none |
+| Extraction (network-variable; W1 read rate about 11.3 MB/s) | 16–60 min total, about 3–10 min per block | 11–40 min | +5–20 min |
+| Local validation | 20–41 min | 14–28 min | +6–13 min |
+| Filtering (three required scenarios) | 25–70 min | 17–47 min | +8–23 min |
+| Randomization (minimal set, 200 draws each) | about 2–4 h single-threaded | about 1.3–2.6 h | +0.7–1.4 h |
+
+- **Feasibility:** about 213 GB free disk and 16 GiB RAM. Every seven-day block stays within the 30 GB temporary-disk limit at the upper selected-row scenario.
+- **Split rule:** if a block's realized selected-row count exceeds about 110M, its validation and filtering split into 3–4-day sub-blocks at normalized midnights. This is lossless because account-minutes never cross midnight. The split depends on resources only, never on demand content.
+- The 42-day choice therefore costs about 46% more transfer, about 3–6 GB more storage and roughly 50% more compute than 28 days. In exchange it gives three 14-day replication blocks and six whole weeks instead of two and four.
+
+### Proposed staged acquisition sequence (not executed; requires approval)
+
+**Gate B0, before any record access:**
+- commit a locked plan, `plans/step_5_round2_42day_extract_plan.json`, containing:
+  - revision, chute `154ad01c-a431-5744-83c8-651215124360` and `rehash_round = 2`;
+  - the six weekly half-open intervals, with each block's exact shard/row-group list and projected bytes;
+  - the unchanged 12-field projection;
+  - a per-block HTTP review threshold (about 1.28× the block projection);
+  - expected schema;
+- generalize the existing full-extract runner into a block-wise checkpointed extractor;
+- synthetic tests only: interruption, partial file, checksum mismatch, resume.
+
+**Gate B1, extraction in six seven-day blocks, in order:**
+- Each block runs in its own child or process. It writes to a temporary directory by direct `COPY`, preserves every returned value unchanged, and captures the DuckDB profile and the HTTP log.
+- Each block then gets a full read-back validation, a manifest, and a `COMPLETE` marker written **only after** validation. The block directory is then atomically renamed into place.
+- Completed block sources are immutable thereafter.
+- **Resume:** on restart, a block with a valid `COMPLETE` marker, matching run identity and matching SHA-256 is skipped and never redownloaded. Any block without one is quarantined and only that block is re-extracted. The cost of an interruption is therefore at most one block, about 1.8–2.3 GB.
+- **Block validation:**
+  - the schema is identical to the round-1 source;
+  - every row satisfies the chute, round-2 and block-interval predicates;
+  - no duplicate `invocation_id`, within the block and, after all blocks finish, across blocks (DuckDB anti-join under the 2 GB / 30 GB limits);
+  - token null and validity profiles are reported;
+  - per-normalized-day scoped requests, valid and invalid-account requests and distinct accounts are reported, summing exactly to block totals.
+- **Stop condition:** any day in the 42-day window with zero scoped requests for the selected chute pauses everything before filtering. Validated blocks are retained, and the issue is reported for a decision. A round inconsistency or a materially different validity profile also triggers a report.
+
+**Gate B2, derivatives, block-wise and with the existing definitions unchanged:**
+- valid account; `it`/`ot` non-null, finite, non-negative and integer-valued;
+- primary `it <= 131072`; required sensitivity `it <= 163840`;
+- offered demand counts every scoped invocation.
+
+Conservation is checked exactly per block and per day: offered equals scoped source rows; included plus each exclusion reason equals scoped; derivative token sums equal included request sums. The 42-day derivative is the concatenation of disjoint block derivatives, and its totals must equal the sum of the block totals. Source files are never modified. Optional caps (128000, 256000, no-cap) are deferred.
+
+**Gate B3, randomization:** only after separate approval of:
+- the 42-day code generalization, with the 14-day path proven byte-identical on round-1 draws;
+- predeclared seeds (proposed: 5201, 5202 and 5203 for 14-day blocks 1–3; 5242 for 42-day designs);
+- the improved Monte Carlo convergence criterion, which remains pending prospective approval.
+
+### Experimental design retained (not implemented)
+
+**Minimal set:**
+- demand-trend and account-concentration diagnostics per day, week and 14-day block;
+- independent replications in the three nonoverlapping 14-day blocks with the four existing experiments (whole-day, top-10 fixed, random-minute, within-week per 7-day half), so each is directly comparable to round-1 W1;
+- full 42-day whole-day rotation (U{0..41} days);
+- 42-day within-week rotation per 7-day block, preserving each account's weekly totals;
+- the required 163840 sensitivity for the replications' whole-day and within-week experiments and for the 42-day within-week design.
+
+**Rules:**
+- Eligibility, ascending `user_id` order and top-10 ranking are computed within each analysis window in round 2.
+- Exact order statistics: `x_(19959)` per 14 days, `x_(59876)` per 42 days, `x_(9980)` per 7 days.
+
+**Deferred:** weekly-phase offsets, 42-day random-minute and 42-day top-10 fixed.
+
+Replication across blocks and rounds (aggregate comparison only) is reported separately from Monte Carlo error.
+
+### Limitations
+
+- Round compatibility rests on footer statistics.
+- Selected-model coverage, request counts, token validity and account structure in round 2 are unknown until block validation.
+- HTTP volume is estimated, not socket-measured.
+- Timings scale from single round-1 runs and depend on network and disk.
+- Weekday identity remains unknown.
+
+No trace records, row-level queries, filtering, randomization code changes, experiments, cache, throughput or GPU work were performed.
