@@ -3016,3 +3016,174 @@ A contrast between the candidates cannot be attributed to any single factor.
    - (c) drop it.
 2. **Round 3 alone.** Whether to acquire the round-3 candidate alone, which the current authorization forbids.
 3. **Approval of the proposed limits, combined cap, seeds and launcher** before any execution.
+
+## Step 6 Gate C acquisition: round-3 and round-4 14-day request-level sources (December 6, 2026)
+
+**Outcome:** both authorized candidates were acquired in full and validated, with no stops, retries or failures. The four blocks ran sequentially, R3 b1 → R3 b2 → R4 b1 → R4 b2. Each first week reconciles **exactly** with Gate B. No filtering, account-minute aggregation or randomization was done. The reserved baselines were not acquired. Gate A and Gate B were not repeated.
+
+### Round-4 service-type evidence (updated)
+
+- **New evidence (supplied by Kat, relayed by the user on December 6, 2026; not independently verified):**
+  - The official page `https://chutes.ai/app/chute/0df3133d-c477-56d2-b4db-f2093bb150a1` reportedly shows the exact chute ID `0df3133d-c477-56d2-b4db-f2093bb150a1`.
+  - Category: **Language Model**.
+  - Description: **DeepSeek V3 0324 TEE fp8**.
+  - Endpoint: **`/v1/chat/completions`**.
+- **My retrieval on December 6, 2026:**
+  - A plain HTTP fetch returned **404**.
+  - A rendered fetch in the built-in browser also returned HTTP 404, with the page "Model Not Found – The model you're looking for doesn't exist or may have been removed."
+  - The page content could therefore **not** be retrieved programmatically.
+  - The evidence is recorded as reported in `outputs/step_6_gate_c/evidence/round4_chute_page_evidence.json` (SHA-256 `f2fa5f6a…`, Git-excluded).
+  - A removed page is absence of evidence, not contradiction. No affirmative contradicting evidence was found.
+- **Earlier findings retained:**
+  - The exact historical chute record was unavailable.
+  - The API endpoint returned 404.
+  - The Internet Archive search was incomplete because the CDX API was unreachable.
+  - The current TEE documentation does not establish the historical configuration.
+- **Decision (user, December 6, 2026):** the exact chute-ID match, the Language Model category and the chat-completions endpoint are accepted as sufficient for **text-generation eligibility in recorded-token workload analysis**. This overrides the earlier requirement for definitive historical service-type verification.
+- **Not established:**
+  - the historical model revision;
+  - whether FP8 was used;
+  - the historical TEE implementation or attestation status;
+  - the historical GPU hardware;
+  - the historical inference engine;
+  - historical context-length enforcement;
+  - whether the historical configuration matched the current one.
+
+  These questions are retained for the eventual consolidated follow-up with William Nixon, who has not been contacted.
+- **Evidence standards:** recorded-token alignment analysis needs only a text-generation workload with recorded token measurements. Hardware, serving-capacity, TEE-performance or cost modelling would need the stronger historical evidence above. None of those is claimed.
+
+### Launcher (commit `7dbd01a`)
+
+- **Files:**
+  - [gate_c_acquisition.py](src/gate_c_acquisition.py) is a thin, candidate-locked wrapper. It calls the **unchanged** `blockwise_extraction.run_blockwise_extraction`, one block per extractor session. The implementation fingerprint is `2f9876a6…`, identical for both runs.
+  - [run_gate_c_acquisition.py](scripts/run_gate_c_acquisition.py) provides the subcommands `verify`, `run`, `reconcile`, `record-service-decision` and `status`.
+  - The round-2 plan and launcher are untouched.
+- **Checks before every block:**
+  - Locked plan SHA-256, exact chute ID, model name, round, 20,160-minute window, block intervals, 12-field schema and Arrow types, dataset revision, all approved limits, and the per-candidate cumulative limit.
+  - The fixed global order; unresolved failed, quarantined or temporary attempts (which stop for review); and the combined cap.
+  - The combined-cap check is measured logged HTTP of completed blocks plus that block's hard limit, which must be ≤ 10,373,777,445.
+  - A machine gate: AC power; available memory ≥ 2.5 GiB; memory pressure below critical; swap recorded; free disk ≥ projected need plus 30 GB plus a 10 GB margin; no duplicate processes; background traffic ≤ 2 MB/s.
+- **Gates between blocks:**
+  - Exact first-week reconciliation with Gate B is required before any second week.
+  - For round 4, a recorded service-characterization decision is required before b2.
+- **Extractor safeguards (unchanged):**
+  - Per-block review and hard ratios, and the in-flight machine-wide interrupt.
+  - RSS 4 GiB review / 6 GiB hard; DuckDB 2 GB, 1 thread; 30 GB temp; 27 GB subdivision trigger.
+  - Atomic markers, checksums, quarantine and compatible resume.
+- **Tests:** 16 new synthetic tests in [test_gate_c_acquisition.py](tests/test_gate_c_acquisition.py). They cover:
+  - identity mismatches for chute, round, SHA, window, cumulative limit, a limit value and an unapproved round;
+  - the full four-block sequence and reuse without re-extraction;
+  - a reconciliation mismatch stopping before b2;
+  - the service-decision gate;
+  - the combined cap, the machine gate, unresolved attempts and out-of-order refusal.
+  - The full suite passes (204 tests).
+- **Locked plans used unchanged:**
+  - round 3 `8f3bf6e2b16a4ce1e53973287ec786555e1ba584ae76f1a0a717e4c0c26fbc78`;
+  - round 4 `a0c02e658fe75d605f247f1d07201d11df432b1c905c355c8fd915dbda568e78`.
+
+### Execution (detached `nohup caffeinate`; durable records in `outputs/step_6_gate_c/acquisition/`)
+
+| Block | Logged HTTP | Exact projection | Ratio | Machine-wide received | HTTP requests | Wall time | Sampled / lifetime peak RSS | Temp |
+|---|---:|---:|---:|---:|---|---:|---:|---:|
+| R3 b1 [06-21, 06-28) | 2,409,932,588 | 2,425,534,871 | 0.9936 | 2,534,158,336 | 1,364 ranged GET 206 + 4 HEAD | 183 s | 1.02 / 1.02 GB | 0 |
+| R3 b2 [06-28, 07-05) | 1,923,042,706 | 1,934,133,383 | 0.9943 | 2,038,810,624 | 1,041 GET 206 + 4 HEAD | 135 s | 1.32 / 1.34 GB | 0 |
+| R4 b1 [09-20, 09-27) | 1,637,426,157 | 1,649,111,484 | 0.9929 | 1,728,964,608 | 950 GET 206 + 4 HEAD | 119 s | 1.65 / 1.66 GB | 0 |
+| R4 b2 [09-27, 10-04) | 1,628,455,792 | 1,632,249,030 | 0.9977 | 1,725,040,640 | 947 GET 206 + 4 HEAD | 102 s | 2.11 / 2.11 GB | 0 |
+| **Total** | **7,598,857,243** | 7,641,028,768 | 0.9945 | 8,026,974,208 | 4,318 | — | max 2.11 GB | 0 |
+
+- **Transfer:**
+  - There were no non-range full-file GETs, no retries, no failures and no quarantine.
+  - Logged HTTP is the sum of GET Content-Length values, the extractor's measure. Machine-wide received bytes cover all host traffic and TLS overhead; they are an interruption safeguard, not an exact cap.
+  - Remaining active budget: 2,774,920,202 bytes of 10,373,777,445.
+- **Machine gate readings at the four checks:**
+  - memory pressure 2 (warn; never critical);
+  - available memory 3.04–4.45 GB;
+  - swap used 6.35–7.65 GB, recorded but not a gate (it was already high before the run);
+  - free disk at least 206.8 GB;
+  - background traffic at most 94 kB/s.
+- **Timeline:** run 1 went from 17:29:39 to 17:37:12 UTC and stopped as designed for the round-4 service review. Run 2 went from 17:37:31 to 17:39:19.
+- **Validation time:** about 5 s per block, included in the wall times above.
+
+### Reconciliation, coverage and counts
+
+| | R3 b1 | R3 b2 | R3 14 days | R4 b1 | R4 b2 | R4 14 days |
+|---|---:|---:|---:|---:|---:|---:|
+| Offered requests | 13,392,992 | 12,904,201 | **26,297,193** | 6,888,313 | 7,091,545 | **13,979,858** |
+| Distinct valid accounts | 14,261 | 14,730 | **15,808** | 13,664 | 13,436 | **14,939** |
+| Invalid-account rows | 0 | 0 | 0 | 0 | 0 | 0 |
+| Duplicate invocation_id (within / across) | 0 | 0 / 0 | 0 | 0 | 0 / 0 | 0 |
+| Minimum daily requests | 1,868,334 | 1,761,029 | 1,761,029 | 875,944 | 947,688 | 875,944 |
+| Distinct instance_id | 378 | 280 | 628 | 55 | 73 | 112 |
+| Source parquet (bytes) | 210,683,015 | 204,171,468 | — | 114,132,072 | 118,214,578 | — |
+| Source SHA-256 | `20b3dab3…1422` | `c1bea5c1…7ae7` | — | `111e0af9…0124` | `e72feabc…7695` | — |
+
+- **First-week reconciliation:** each first week equals Gate B **exactly** on total rows, valid-account rows, distinct accounts, the 7 daily row counts and the 7 daily account counts. Records: `round_3_first_week_reconciliation.json` (`28599646…`) and `round_4_first_week_reconciliation.json` (`68410832…`).
+- **Full-window accounts:** 14-day distinct accounts come from one `COUNT(DISTINCT user_id)` over both files, never from a sum of blocks.
+- **Coverage:** blocks are contiguous and non-overlapping. They cover exactly [06-21, 07-05) and [09-20, 10-04), with `DATASET_COMPLETE.json` recorded (`96e5c109…`, `c4d45374…`). All 28 days have requests.
+- **Preservation:** all 3,113 files under `outputs/`, `plans/` and `reference/`, excluding Gate C outputs, are unchanged. This was checked by size and SHA-256 snapshots before and after.
+
+### Source-quality profiles (full 14-day windows; `outputs/step_6_gate_c/profiles/`, exact `quantile_disc`)
+
+| | R3 `154ad01c` | R4 `0df3133d` | R1 W1 (documented) | R2 b1 (documented) |
+|---|---:|---:|---:|---:|
+| `it` and `ot` both null | 1,153,061 (4.38%) | 87,136 (0.62%) | 4,618,643 (4.47%) | 11,675,916 (16.9%) |
+| Only one of `it`/`ot` null | 0 | 0 | 0 | 0 |
+| Negative / non-finite / fractional `it` or `ot` | 0 | 0 | 0 | 0 |
+| Valid zero `it` / `ot` | 0 / 0 | 0 / 1 | 2 / 227 | 0 / 0 |
+| Valid `it` p50 / p90 / p99 / p99.9 | 6,602 / 18,714 / 68,377 / 117,988 | 7,639 / 20,286 / 67,789 / 117,844 | — | 6,683 / 16,180 / 57,570 / 113,378 |
+| Valid `ot` p50 / p90 / p99 / p99.9 | 313 / 577 / 1,065 / 1,921 | 325 / 573 / 1,021 / 1,891 | — | 299 / 500 / 921 / 1,750 |
+| Mean valid `it` / `ot` | 10,036 / 346.7 | 10,891 / 357.2 | 7,541 / 410 | 9,517 / 316 |
+| Max valid `it` / `ot` | 428,904 / 27,655 | 1,595,801 / 65,536 | 27,790,548 / 36,953 | 4,967,930 / 192,921 |
+| Valid `it` > 131,072 / > 163,840 | 5,233 / 553 | 2,136 / 297 | 66,123 / 52,965 | 17,916 / 487 |
+| Share of valid > 131,072 / > 163,840 | 0.0208% / 0.0022% | 0.0154% / 0.0021% | 0.0669% / 0.0536% | 0.0312% / 0.00085% |
+| Exact recorded `it` / `ot` totals | 252,351,915,776 / 8,716,630,972 | 151,304,394,279 / 4,962,331,140 | — | — |
+| `ct` non-null | 0 (100% null) | 0 (100% null) | 0 | 0 |
+| `ttft` null | 3,616,241 (13.75%) | 1,780,095 (12.73%) | — | 29.45% |
+| `completed_at` null | 652,112 (2.48%) | 0 | — | 7.17% |
+| Negative duration | 0 | 0 | — | 0 |
+| Duration p50 / p90 / p99 / max (s) | 7.98 / 17.2 / 38.1 / 754 | 22.3 / 46.2 / 100.0 / 2,907 | — | — |
+| Function names | chat_stream 89.7%, chat 9.4%, completion_stream 0.84%, completion 0.06% | chat_stream 87.2%, chat 12.5%, completion_stream 0.30%, completion 0.015%, get_models 10 rows | — | chat_stream 86.3%, chat 13.4%, completion_stream 0.36%, completion 0.02%, get_models 468 |
+
+- **Per-block profiles** are in the same directory: `round_{3,4}_{b1,b2}.json`.
+- **Weekly stability:** within each candidate the second week matches the first. Joint missingness was 4.65% → 4.11% (R3) and 0.67% → 0.58% (R4). Medians are essentially unchanged.
+- **TTFT pattern:** in all rounds, non-streaming `chat`/`completion` rows have null TTFT, and streaming rows have TTFT except when tokens are missing.
+- **Cautions:**
+  - Null `ct` means no cached-token measurement; it does not mean zero cached tokens.
+  - Missing-token rows are not assumed to be rate-limited or zero-work.
+  - The 1,595,801-token round-4 input has `ot = 1`. The round-4 maximum output of 65,536 (= 2¹⁶) is a single `chat` row.
+  - These observations are descriptive only.
+
+### Round-4 service characterization (first week, reviewed before b2)
+
+- **Consistent with text generation:**
+  - It uses the same function-name set as the original chute in rounds 2–3 (chat_stream 87.6%, chat 12.1%, completion_stream 0.29%, completion 0.02%).
+  - Token distributions are close to round 3: `it` median 7,683 vs 6,602 and p99 66,282 vs 68,377; `ot` median 327 vs 313 and p99 1,000 vs 1,065.
+  - There are no invalid token values and no valid zero outputs.
+  - TTFT is present for streaming rows (16,165 null, all of them missing-token rows) and null for non-streaming rows, as in round 3.
+- **Differences, which do not contradict that reading:**
+  - much lower joint missingness (0.67% vs 4.65%);
+  - no null `completed_at`;
+  - longer durations (median 22.3 s vs 8.0 s);
+  - higher TTFT (median 1.74 s vs 1.11 s);
+  - far fewer instance IDs (55 vs 378).
+- **What this does not establish:** the exact model, revision, quantization, TEE status, hardware or engine. Duration and TTFT differences are not interpreted as TEE performance.
+- **Decision record:** `round_4_service_characterization_decision.json` (`20cfd9db…`), stating "consistent". Second-week acquisition proceeded.
+- **Recommendation:** the evidence is adequate for **exploratory recorded-token alignment analysis** of round 4, treated as a separate service with its own account space. Uncertainty remains about the historical serving configuration. Any capacity, hardware or TEE-specific claim would need the missing historical evidence.
+
+### Prospective seeds (approved December 6, 2026; recorded before any draw)
+
+- Round-3 replication window: master seed **5301**. Round-4 replication window: master seed **5401**.
+- No draws were made.
+- The filtering definitions, experimental configuration, draw count and sensitivities still need separate approval.
+- B3c extensions stay deferred: no extension of W1 to 400, W2 to 425, W3 to 600 or the full 42-day window to 1,900 draws. The existing convergence reports and their outstanding precision failures are preserved, and the criterion is unchanged.
+
+### Recommended subsequent filtering and replication design (proposal only; requires approval)
+
+- **Inclusion:** the existing request-level rule, unchanged. An account must be nonblank. Both `it` and `ot` must be non-null, finite, non-negative and integer. The `it` cap is **131,072** (primary), with **163,840** as the required sensitivity. Missing-token rows are retained in offered-demand counts and reported. `ct`, `ttft` and `completed_at` are not filters.
+- **Round 4:** the cap's applicability depends on the deployment's unknown context limit. Apply it as a pre-specified definition and report the above-cap counts (2,136 / 297) and the extreme inputs as diagnostics. Introduce no new rule.
+- **Experiments:** the four original 14-day experiments (whole-day, top-10-fixed, random-minute, within-week). Each uses the full 20,160-minute grid including zero minutes, the exact p99 `x_(19959)`, seeds 5301 and 5401, and the existing convergence criterion.
+- **Expectations and interpretation:**
+  - No assumption that either candidate will show a positive alignment contrast.
+  - Round 3 gives a same-chute comparison with the original workload.
+  - Round 4 gives a contrasting invocation-concentration profile: about 223.1 effective accounts vs 23.1 in round 3, from the Gate B seven-day screen. These are invocation-count diversity statistics, not token-demand or GPU-work diversity.
+  - The rounds stay separate identity spaces. Results must never be linked or pooled at the account level.
