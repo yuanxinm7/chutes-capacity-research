@@ -572,6 +572,8 @@ Same definitions as Step 3c (reduction % uses real as denominator; excess % uses
 
 ## Step 4 proposal: expanded observation window — PENDING APPROVAL (December 6, 2026)
 
+> **Status update (Step 4a, same day):** approved in principle by the user; Gate A footer inspection then showed that rehash round 2 begins on `1970-02-20`, so the 42-day round-1 window and its W2/W3 replications are infeasible under the predeclared rule. The text below is retained unchanged as the record of the proposal.
+
 Planning and documentation only. No remote metadata, trace record, or dataset was accessed; no extraction, filtering, randomization, or new empirical result was produced. Every figure below is either a fact already recorded in Steps 1.2–3d (marked **verified locally**) or a scaled estimate (marked **estimate**, with its basis). All existing artifacts — the request-level source, offered-demand and five token-scenario derivatives, the pilot, the seed-42 run directory with its 200 draws, `analysis_100_draws_snapshot/`, and `analysis_200_draws/` — remain immutable and are not regenerated or overwritten by anything proposed here.
 
 ### 1. Recommended window and round compatibility
@@ -671,3 +673,88 @@ Replication across windows (W1, W2, W3) measures how the real-versus-shifted con
 | D | Block-wise 42-day derivatives (131072, 163840, offered) + W1 reconciliation | None | Derivatives; stop on any mismatch |
 | E1 | Minimal robustness set (G, A, B, C, 163840 for A/C) | None | Runs and analyses |
 | E2 | Second-tier D, E, F | None | Only on separate approval |
+
+## Step 3e: closure of the initial 14-day experiment (December 6, 2026; user-accepted)
+
+- The user accepted the 200-draw seed-42 results (commit `e8ee46a`) and the reconciled exact primary input p99 of 50,806,817 tokens/minute under the approved order-statistic convention `x_(ceil(0.99n))`.
+- The original convergence assessment is preserved exactly. All 36 outcomes pass the documented rule for the 175→200 comparison. All 36 fail the 100→200 comparison, because the SE component depends mechanically on sample size (about 41.4% even with an unchanged SD). It is **not** true that every comparison satisfies the original rule.
+- Decision: the 200-draw results are accepted as sufficiently stable and precise for this research stage despite that identified limitation of the original criterion. No further draws will be run for the existing 14-day experiment.
+- The improved convergence criterion proposed in Step 3d remains a prospective proposal. It must be approved before any expanded-window empirical experiment, and it is not applied retroactively to the completed experiment.
+
+## Step 4a: Gate A metadata-only footer inspection (December 6, 2026; approved)
+
+### Access performed (exactly as authorized)
+
+- The existing capped reader `read_remote_parquet_metadata` (1 MiB footer cap; response status 206 and exact `Content-Range` validated before any body is read) was called through `map_shard_row_groups` for shards 2–6 at pinned revision `85722e694bf7bb8a5a5ccdf70424fa5998372467`. File sizes came from one Hugging Face `paths-info` JSON request. No row-group data, column pages, full shards, or request records were requested.
+- HTTP requests, all successful, with no retries:
+  - **`paths-info`:** 1 `POST` → 200, 1,631-byte JSON body.
+  - **Footer reads:** 10 range `GET` → 206, a trailer (8 bytes) plus a footer for each of the 5 shards. All were served after a redirect from `huggingface.co` to `us.aws.cdn.hf.co`; redirect bodies were not read.
+  - **Footer sizes:** 223,765 / 223,440 / 223,123 / 222,841 / 222,731 bytes for shards 2–6.
+  - **Total:** 1,117,571 response-body bytes (about 1.07 MiB) over 7.8 s. This is a body-byte count at the client, not a socket measurement, and is within the expected under-1.5 MB.
+- Provenance (Git-excluded): `outputs/step_4_gate_a_footer_metadata.json`, SHA-256 `45cc8ece196d7d8e1ae5286d2308fa011c39721e39d023ad15cc07232865aff0`. It contains:
+  - the full per-request HTTP log;
+  - the `paths-info` response, including LFS SHA-256 values;
+  - per-row-group row counts, `started_at` and `rehash_round` min/max, null counts, and the compressed size of every column;
+  - the embedded source of the one-off inspection script (SHA-256 `e847b440…3a62`; its working copy lived only in the session scratchpad).
+- **Consistency check:** shard 2's seven-column projection over row groups 0–106 re-derives to exactly 856,600,991 bytes, matching Step 2. The schema of every inspected shard is identical to the existing 12-field source schema.
+
+### Footer facts (metadata, not row-level)
+
+| Shard | File bytes | Rows | Row groups | `started_at` min → max (normalized) | `rehash_round` per row group | 12-column compressed bytes |
+|---|---|---|---|---|---|---|
+| 2 | 2,222,653,260 | 136,200,192 | 136 | 02-02 12:16:14.315847 → 02-14 11:57:47.642273 | all 1/1 | 2,218,960,687 |
+| 3 | 2,251,570,299 | 136,198,905 | 136 | 02-14 11:57:47.647687 → 02-24 15:09:13.470226 | RG 0–84: 1/1; **RG 85: 1/2 (mixed)**; RG 86–135: 2/2 | 2,247,889,982 |
+| 4 | 2,249,102,646 | 136,200,192 | 136 | 02-24 15:09:13.470257 → 03-05 20:09:06.802450 | all 2/2 | 2,245,435,432 |
+| 5 | 2,207,694,141 | 136,200,192 | 136 | 03-05 20:09:06.802725 → 03-13 11:23:09.617774 | all 2/2 | 2,204,034,629 |
+| 6 | 2,131,877,022 | 136,200,192 | 136 | 03-13 11:23:09.619876 → 03-19 23:57:02.398423 | all 2/2 | 2,128,207,033 |
+
+- In every shard, row-group timestamp minima are ordered and no row-group ranges overlap. No timestamp or round statistics are missing. The largest gap between adjacent row groups is 0.036 s. `rehash_round`, `user_id`, `chute_id` and `started_at` report zero nulls. `ct` is null in every row, as before.
+- All-chute row density keeps rising: about 11.4M (shard 2), 13.4M, 14.8M, 17.8M and 20.9M (shard 6) rows per normalized day. Compressed size is 15.6–16.5 bytes per row for the 12 columns.
+
+### Round compatibility: verified, ambiguous, and unknown
+
+- **Verified round-1-only by metadata:** `[1970-01-01 00:00:00, 1970-02-20 19:36:14.222776]`. That is every row group of shards 0–2 and shard 3 row groups 0–84; all report min/max 1/1 and are ordered with no overlaps.
+- **Mixed and ambiguous:** shard 3 row group 85, `[1970-02-20 19:36:14.224330, 21:26:10.887196]`, 1,000,185 rows, with `rehash_round` min 1 and max 2. Footer min/max statistics do **not** identify the exact transition timestamp. They also cannot show whether round-1 and round-2 rows interleave in time within this row group. The exact transition is unknown, but it lies within this ~1 h 50 min interval.
+- **Verified round-2-only by metadata:** `[1970-02-20 21:26:10.889931, 1970-03-19 23:57:02.398423]`, i.e. shard 3 row groups 86–135 and shards 4–6. These contain no round-1 rows by their statistics.
+- **Not established by metadata:** DeepSeek-V3-0324 chute coverage in any interval after `1970-02-12`. Footer `chute_id` statistics cannot show coverage. Also not established: round extents beyond shard 6.
+- All of these are writer-produced Parquet statistics. They are not row-level checks.
+
+### Predetermined window rule: outcome (stop)
+
+- The last whole normalized day entirely within verified round 1 is `[1970-02-19, 1970-02-20)`. Extending forward from the pilot, round 1 has only `[1970-02-12, 1970-02-20)` (8 whole days) after W1, giving 22 whole days from `1970-01-29`.
+- The 42-day window `[01-29, 03-12)` is **incompatible**: it crosses into round 2 from about 02-20 and would join different identity spaces.
+- The next multiple of 14, the 28-day `[01-29, 02-26)`, is also incompatible. The longest compatible multiple of 14 is therefore the existing 14-day window alone, which is under the 28-day minimum. **Rule outcome: stop.** No round-1 expansion window is selected.
+- **No further verification is needed for this decision.** Even the most favorable reading of the ambiguous row group (round 1 through 02-20 21:26:10.887196) ends round 1 well before 02-26. Pinning the exact transition would take a row-level read of shard 3 row group 85's `started_at` and `rehash_round` column chunks (2,504,428 compressed bytes). That is optional, not needed, and not requested.
+- The original 28-day baseline `[1970-01-01, 1970-01-29)` and W1 `[1970-01-29, 1970-02-12)` are unaffected and lie wholly in verified round 1. No boundary was chosen from demand or randomization outcomes, and no identities were combined across rounds.
+- **Correction to the Step 4 proposal:** its estimate that the extension "most plausibly" needed shards 3–5 within round 1 was based on a round-1 extent that metadata now contradicts. The 42-day plan, the W2/W3 replications and all of its round-1 resource estimates are superseded. The proposal text is kept above as a record.
+
+### Exact projections for intervals that are informational or require approval
+
+These are exact sums of compressed column-chunk sizes over every row group overlapping each interval. HTTP transfer is estimated at 1.00–1.28× that, from prior header-to-projection ratios, since boundary row groups are read whole. Selected-model request counts cannot be derived from footers.
+
+| Interval | Round (metadata) | Overlapping row groups | All-chute rows in those row groups | Exact 12-column compressed bytes | Estimated HTTP | Status |
+|---|---|---|---|---|---|---|
+| `[02-12, 02-20)` round-1 remainder | 1 only | shard 2 RG 106–135; shard 3 RG 0–74 (105) | 105,154,560 | 1,728,395,488 | 1.73–2.21 GB | Fails the rule (8 days); informational only |
+| `[02-21, 03-07)`, 14 days, first whole round-2 days | 2 only | shard 3 RG 87–135; shard 4 RG 0–135; shard 5 RG 0–17 (203) | 203,298,816 | 3,364,454,219 | 3.36–4.31 GB | Option C below: needs a methodology change (no 28-day same-round baseline) |
+| `[03-07, 03-19)`, 12 days | 2 only | shard 5 RG 17–135; shard 6 RG 0–118 (238) | 238,350,336 | 3,772,314,363 | 3.77–4.83 GB | Partial; shown only for the density trend |
+
+### Options for the next gate (none executed; user decision required)
+
+- **A. Close expansion and keep only W1.** No further remote access. Later stages use W1 alone, with window-level uncertainty acknowledged as unquantified.
+- **B. Independent round-2 replication under the original selection rule (recommended for approval).** The first whole round-2 day is `1970-02-21`. The earliest day-aligned 14-day window with 28 preceding same-round days is `[1970-03-21, 1970-04-04)`, with reserved baseline `[1970-02-21, 1970-03-21)`. Shard 6 ends 03-19 23:57, so this needs **Gate A2**: footers of shards 7–10 (and 11 only if shard 10 ends before 04-04), using the same capped reader, about 0.9–1.1 MB. Gate A2 would confirm round 2 covers through 04-04 and give exact row groups and bytes. At 21–30M rows/day the 14-day window would need about 3 shards: an estimated 4.6–7.0 GB compressed and 4.6–9.0 GB HTTP, to be replaced by exact figures after A2.
+  - Identities in round 2 are a separate space. Round-2 results are a replication across rounds and must never be joined with W1 accounts.
+  - DeepSeek-V3-0324 coverage in round 2 is unverified. The per-day coverage check and zero-request-day stop condition stay in force for any later acquisition.
+- **C. Round-2 window without the 28-day baseline:** `[02-21, 03-07)`. Exact metadata projection is 3,364,454,219 bytes. It needs no more metadata but changes the approved selection rule, so it needs explicit approval.
+
+### Resource feasibility for a later round-2 window (B or C; estimates)
+
+- Validation runs in 7-day blocks. W1's 103.4M selected rows peaked at 23.83 GB of temporary disk. If the selected-model share of a round-2 window is similar (unknown), rows would be about 1.4–3× W1. Monolithic validation would then exceed the 30 GB planning limit, while 7-day blocks are expected to stay at or under about 24 GB. The 30 GB limit stays feasible only with block-wise validation; this is confirmed only once real row counts are known.
+- Peak memory: 2.3–2.6 GB RSS under the 2 GB DuckDB cap with one thread, which has been the controlling limit in all prior steps.
+- Local source: 16.3 bytes per selected row. For example, 150–300M selected rows would be 2.4–4.9 GB.
+- Derivatives for the required primary (131072) cap, the 163840 sensitivity and offered demand: about 1.2–2.5 GB.
+- Extraction: 10–30 min. Validation: 15–40 min.
+- Free disk is about 213 GB.
+
+### Unchanged constraints
+
+No trace records, row-level remote queries, request-level source access, filtering, randomization implementation, expanded-window experiments, cache estimation, throughput research, or GPU capacity work were performed. All existing empirical artifacts, the pilot outputs, the source data and the reference documents are unchanged.
