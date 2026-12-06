@@ -18,3 +18,6 @@ outputs/step_3_runs/
 
 # Step 5 block-wise extraction run directories (empirical artifacts, logs)
 outputs/step_5_round2_extract/
+
+# Step 5 B2 filtering/aggregation run directories and diagnostics (empirical artifacts, logs)
+outputs/step_5_round2_b2/
