@@ -152,3 +152,25 @@ zero-response-token failure records provide a possible future way to study
 analogous patterns in a trace with labels; they do not transfer labels or
 semantics to Chutes. No cleaning, exclusion, imputation, or capacity calculation
 follows from this hypothesis.
+
+## Historical DeepSeek-V3-0324 context evidence (reviewed December 5, 2026)
+
+These are operational/model-documentation sources rather than related-work on
+demand alignment. They are recorded here to preserve the evidence trail for
+the predeclared token-length sensitivity analysis; none establishes the
+historical configuration of the selected Chutes deployment.
+
+| Status | Source | Verified finding and limitation | Relevance |
+|---|---|---|---|
+| Existing — new finding | DeepSeek, “DeepSeek-V3 model update” (Mar. 25, 2025) | The official release says the V3-0324 open-weight version has a 128K context length, while the web/App/API offering has 64K. This adds a primary-source release statement to the already documented 128K reference. It is a product/weight statement, not evidence of a particular Chutes deployment’s engine limit, request validation, or input-only ceiling. | Supports retaining the conservative 131,072-token input sensitivity as a provisional, documented reference—not as a verified historical Chutes cap. |
+| Existing | DeepSeek-V3-0324 `config.json` | The official checkpoint config sets `max_position_embeddings` to 163,840. This was already recorded in project documentation; review confirms it without changing the existing interpretation. A model-position setting is not a serving policy and represents total sequence capacity rather than an input-only limit. | Retain 163,840 as the important sensitivity case. |
+| New | Roo Code issue #3963 (May 25, 2025) | A user reported a 163,840-token error using a self-hosted LiteLLM proxy configured to Chutes. The issue itself shows the user manually set `max_input_tokens`, `max_output_tokens`, and `max_tokens` to 163,840 using OpenRouter information; the failure was resolved after reducing `max_tokens` to 8,192. Thus it does **not** establish that Chutes or its model engine enforced 163,840. | Weak, configuration-confounded corroboration that 163,840 circulated in the ecosystem; no threshold change follows. |
+| New | Jon Durbin, “Deploying an LLM” deployment guide (active Apr. 2025) | The Chutes deployment examples expose vLLM `max_model_len` and SGLang `--context-length`; the guide explicitly says an operator may set these lower to avoid large-context resource cost. It is a generic guide, not evidence for this chute, model, or trace period. | Demonstrates that serving limits can be deployment-configurable, strengthening the limitation that model documentation cannot identify this pilot’s historical limit. |
+
+Primary sources: [DeepSeek release announcement](https://www.deepseek.com/news/v3-0324/),
+[official checkpoint config](https://huggingface.co/deepseek-ai/DeepSeek-V3-0324/blob/main/config.json),
+[Roo Code issue #3963](https://github.com/RooCodeInc/Roo-Code/issues/3963), and
+[Chutes deployment guide](https://gist.github.com/jondurbin/68ae6a44a1e089ad5feec0b234a2f5c1).
+The historical enforcement question remains outstanding for future consolidated
+correspondence with William Nixon. These sources do not threaten the project’s
+novelty claim and do not justify an unapproved methodology change.
