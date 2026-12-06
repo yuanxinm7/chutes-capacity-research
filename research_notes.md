@@ -1917,3 +1917,315 @@ No window is replaced.
 **Optional further proposal:** a sensitivity that holds `u2_0081968` fixed, because it is active in about 99.7–99.99% of minutes and supplies up to 71.5% of a block's requests. This is a proposal only.
 
 **Pending approval:** the random seeds, the number of draws and the convergence criterion. No randomization has been implemented or run.
+
+## Step 5 B3a: expanded-window randomization methodology, implementation and synthetic validation (December 6, 2026; approved; empirical runs pending approval)
+
+### Scope
+
+**Approved in B3a:**
+- finalize, implement and synthetically validate the expanded-window randomization;
+- verify the B2 inputs;
+- run a read-only missingness check;
+- estimate resources and propose a pilot.
+
+**Not done (not authorized):** empirical randomization or pilot draws, filtering reruns, acquisition, remote access, cache, throughput, GPU or economic work, or contacting William Nixon.
+
+The observation windows, the token treatment, 131,072 as the primary cap and 163,840 as the required sensitivity are all unchanged.
+
+### Verified inputs (read-only)
+
+**B2 run:**
+- `status --verify` passes for all six blocks: file checksums match the B2 manifests and `B2_COMPLETE.json` (`2f02e328…42ec`) is present.
+
+**Recomputed independently from the B2 derivative files:**
+- **Offered:** 224,919,899 requests across 133,168 accounts; 22,371,600 missing-token requests; 95,237,404 rows.
+- **Primary:** 202,473,255 included requests across 132,880 eligible accounts; 1,974,075,717,312 input and 69,930,038,679 output tokens; 90,577,882 rows.
+- **Full-window per-minute input, primary:** p99 = x_(59876) = 62,205,253; maximum 66,572,698.
+- **Sensitivity:** 202,527,119 requests across 132,886 accounts.
+- **Nested populations:** an anti-join confirms primary accounts ⊆ sensitivity accounts ⊆ offered accounts.
+
+**Schemas:** the primary and sensitivity derivatives keep the round-1 token schema. The offered derivative carries `offered_request_count` and `jointly_missing_it_ot_requests`.
+
+**Round 1 is unchanged:**
+- derivative SHA-256 `5fe7a634…6e91`;
+- the run `full_100_seed42_20261206` verifies (`run_complete_verified`; 200 of 200 draws valid);
+- the runner implementation fingerprint is still `da7e62d5…b9e8` after the refactor, and a regression test now asserts it.
+
+### Experimental design (approved; implemented; not executed)
+
+**Windows and master seeds** (fixed before any B3 outcome; hard-coded in the launcher):
+
+| Window | Interval | Seed | Experiments |
+|---|---|---|---|
+| W1 | [1970-03-21, 1970-04-04) | 5201 | whole_day, top10_fixed, random_minute, within_week, **regime_whole_day**, whole_day_cap163840 |
+| W2 | [1970-04-04, 1970-04-18) | 5202 | whole_day, top10_fixed, random_minute, within_week, whole_day_cap163840 |
+| W3 | [1970-04-18, 1970-05-02) | 5203 | same as W2 |
+| full_42d | [1970-03-21, 1970-05-02) | 5242 | whole_day, within_week (six weeks), regime_whole_day, dominant_fixed_whole_day, dominant_fixed_regime_whole_day, whole_day_cap163840, regime_whole_day_cap163840 |
+
+**Transformations.** Every account's request count, input tokens, output tokens, offered requests and missing-token requests move together under one offset.
+- **Whole-day:** offset U{0..days−1} × 1440, circular over the window.
+- **Top-10-fixed:** the whole-day offsets, with the window's top 10 accounts by primary included input held at zero. Ranking: input descending, then `user_id`. Identities are fixed across draws.
+- **Random-minute:** the whole-day offset plus an independent U{0..1439}.
+- **Within-week:** an independent U{0..6} × 1440 inside each consecutive seven-day block; nothing moves between blocks. Outcomes are reported for the combined vector and for each block: `first_half` and `second_half` for 14 days (round-1 names), `week_1`…`week_6` for 42 days.
+- **Regime-preserving whole-day** (W1 and full_42d):
+  - Partition: pre-transition complete days [03-21, 03-31), 10 days; the mixed transition day [03-31, 04-01), held fixed; post-transition complete days [04-01, window end), 3 days in W1 and 31 in full_42d.
+  - Offsets: U{0..9} × 1440 within the pre interval and U{0..post_days−1} × 1440 within the post interval.
+  - Nothing crosses an interval boundary, and per-account request and token totals are preserved within each interval.
+- **Dominant-account-fixed** (full_42d): the same draw's offsets, with `u2_0081968` held at its original timestamps. Applied to both the unrestricted and the regime-preserving whole-day rotations, so they are matched draws.
+- **163,840-cap sensitivity:** the same draw's offsets applied to the sensitivity derivative (matched draws). It covers whole-day in W1–W3, and whole-day and regime-preserving in full_42d.
+
+For 14-day windows, the first four transformations reproduce round 1 exactly. The synthetic test compares vectors and metrics against `compute_account_rotation_draw`, and the offset streams against `make_account_rotation_offsets`.
+
+**The regime boundary:**
+- It is data-derived. B2 located the account-population discontinuity between 1970-03-31 11:28 and 11:29. It is neither a midnight nor a noon change, and it is not described as one.
+- Holding the whole mixed day fixed is an implementation choice. It keeps every rotation a whole-day rotation, which preserves time-of-day patterns. The cost is that this day's workload, about 1/42 of the minutes, is never re-timed.
+- Every regime-experiment draw records whether the fixed day contributes to the tail:
+  - the transition-day maximum of input, output and offered demand;
+  - the number of busiest-1% minutes (input, output, offered) that fall within it.
+  The real vector records the same.
+- The regime-versus-unrestricted contrast is a descriptive sensitivity, not an independently identified causal effect.
+- The unverified free-access hypothesis plays no role in this boundary or in any randomization choice.
+- Minute-offset regime-preserving variants are deferred as possible later sensitivities, needing approval.
+
+**Why W1 needs caution:**
+- Unrestricted W1 rotations move the about 128k mostly pre-change, low-concentration accounts into post-change days, and the post-change accounts into pre-change days. That produces account mixtures the observed trace never contained.
+- W1 is retained unchanged as a replication. The regime-preserving W1 experiment shows how much of the W1 result depends on that mixing.
+
+**The dominant account `u2_0081968`.** Its exact concentration in the primary filtered workload, verified read-only with the engine's query:
+
+| Interval | Included requests | Input tokens | Output tokens |
+|---|---|---|---|
+| Full 42 days | 42.54% | 43.11% | 44.47% |
+| Pre-transition days | 10.65% | 11.13% | 11.54% |
+| Transition day | 35.59% | 35.26% | 36.20% |
+| Post-transition days | 63.92% | 64.19% | 64.31% |
+
+- It ranks first by primary input over the 42 days, with 851,017,698,104 input tokens and 60,324 active minutes.
+- Its offered-request share is 41.04% and its missing-token share 27.54%. The offered share is close to, but not equal to, the token-demand share.
+- **How this differs from top-10-fixed:**
+  - Top-10-fixed (14-day windows) holds a window-specific set of 10 accounts, chosen by a predeclared ranking, and is part of the original replication design.
+  - Dominant-fixed (42 days) holds one named account that B2 identified descriptively. It isolates how much of the 42-day result comes from re-timing that one near-always-on account.
+- Neither is a complete decomposition of interactions between large and small accounts, and neither shows that large-account interactions are irrelevant.
+
+### Offered-request companion analysis
+
+- Every primary experiment also produces an offered-request vector and a missing-token request-count vector. Both come from the B2 offered derivative, moved by the same account offsets as the filtered workload.
+- The offered and missing values are stored as separate columns; included-request counts are never substituted for them. Sensitivity experiments store null offered columns, because the offered vector of the matched primary experiment is identical.
+- Offered p99 and maximum (`offered_request_count_p99`, `_max`) are reported separately from included-request outcomes.
+- **Shared account order (the seed mapping).** Random streams are consumed sequentially in a fixed order, as in round 1:
+  1. tier 0: accounts with primary workload in the window, ascending;
+  2. tier 1: further accounts with sensitivity workload, ascending;
+  3. tier 2: offered-only accounts, ascending.
+- Tier 0 alone is exactly the round-1 ordering, so adding sensitivity-only or offered-only accounts cannot change any eligible account's offsets. The approved filtered-workload randomization is therefore unchanged; a test confirms identical draws with and without offered-only accounts.
+- Every shared account receives the same offset in every scenario. A test confirms that offered minus missing equals the matched 163,840-cap request vector, minute for minute.
+- **Population differences, from B2 window summaries:**
+
+  | Window | Primary eligible | 163,840 eligible (sensitivity-only) | Offered (offered-only) |
+  |---|---|---|---|
+  | W1 | 129,828 | 129,834 (+6) | 130,118 (284) |
+  | W2 | 11,464 | 11,464 (0) | 11,470 (6) |
+  | W3 | 12,287 | 12,287 (0) | 12,295 (8) |
+  | full_42d | 132,880 | 132,886 (+6) | 133,168 (282) |
+
+- **Exact totals:** global and per-period totals of offered and missing requests are conserved exactly. Per-account totals are preserved by construction, as the synthetic tests verify.
+- This analysis measures invocation-count alignment. It does not measure latent compute demand or GPU capacity. No token requirements are imputed for missing-token requests, and no GPU work is inferred for them.
+
+### Read-only missingness check (existing B2 diagnostics; explicit denominators)
+
+**Concentration across accounts:**
+- 120,745 of 133,168 accounts (90.7%) have at least one missing-token request.
+- Of the 22,371,600 missing-token requests:
+  - `u2_0081968` holds 27.54% (6,160,818);
+  - the top 10 accounts hold 31.45%, and the top 100 hold 32.82%;
+  - the top 1% of accounts (1,208) hold 39.18%;
+  - 4,837 accounts (3.6%) make up 50%, and 45,329 (34.0%) make up 90%;
+  - HHI 0.076.
+- So missingness is partly concentrated in one account, with a broad tail.
+- Per-account missing rate, among the 109,539 accounts with at least 100 requests: p50 10.9%, p90 28.4%, p99 49.8%.
+
+**TTFT and completion-timestamp availability:**
+
+| Requests | Denominator | TTFT missing | `completed_at` missing |
+|---|---|---|---|
+| Missing tokens | 22,371,600 | 22,371,600 (100%) | 12,862,379 (57.49%) |
+| Recorded tokens | 202,548,299 | 14,854,443 (7.33%) | 0 (0%) |
+
+**Before and after 11:29:**
+
+| Group | Before 11:29 | After 11:29 |
+|---|---|---|
+| Missing-token requests with `completed_at` missing | 7,491,266 / 15,887,196 (47.15%) | 5,371,113 / 6,484,404 (82.83%) |
+| Recorded-token requests with TTFT missing | 10,662,470 / 81,966,354 (13.01%) | 4,191,973 / 120,581,945 (3.48%) |
+
+Descriptive only. No failure cause is inferred, and the workload definitions are unchanged.
+
+### Implementation (code commit separate from this documentation)
+
+**`src/checkpointed_rotation.py`:**
+- **Draw engines:** the runner now takes a pluggable draw engine. The default `Round1Engine` wraps the unchanged round-1 functions, so the fingerprint is unchanged. Validators can be passed to `validate_draw_checkpoint` and `read_run_status`.
+- **Optional safeguards,** all off by default, so round-1 behavior is unchanged:
+  - RSS review stop after a draw;
+  - RSS hard stop, which interrupts the running DuckDB query;
+  - critical memory pressure, polled at heartbeat and interrupting the same way;
+  - preflight before each draw.
+  Each stop is recorded as a resumable state with an event.
+- **Retained:** deterministic resumption, atomic per-draw checkpoints, read-back validation, run-identity checks, quarantine, durable completion markers, telemetry and the hard per-draw watchdog.
+
+**`src/expanded_rotation.py`:**
+- `WindowSpec`, `RegimePartition`, `SourceFiles` and the minute layout; tiered account ordering; named-stream offsets; SQL mapped-index expressions; one aggregation per experiment (the token derivative plus, for primary experiments, the offered derivative); statistics and tables; identity; identity-driven validation.
+- **Identity:**
+  - source checksums, verified against the B2 manifests;
+  - window derivative summaries, with integrality checks (token sums must be integer-valued, nonnegative and below 2^53, so float64 sums are exact);
+  - tier counts and digests, the top-10 set, and the dominant-account concentration;
+  - the regime partition;
+  - real (unshifted) statistics and per-period totals, plus transition-day hashes;
+  - the projected-temp check (27 GB subdivision threshold), schemas and the implementation fingerprint.
+- **Per-draw validation** happens on read-back, before the completion marker. It checks:
+  - exact schema and minute grid, with statistics recomputed from the stored vectors;
+  - global conservation of included, offered and missing counts and tokens;
+  - weekly blocks recombining to the full vector, with per-week totals equal to the real totals;
+  - per-interval totals of regime experiments equal to the real totals;
+  - the transition day exactly equal to the real day, by hash;
+  - null patterns of the companion columns.
+- **Limit of aggregate validation:** a move inside one period that leaves every statistic unchanged cannot be detected from aggregates, as in round 1. Committed files are protected by SHA-256.
+- **Per-draw outputs:** aggregate minute vectors only, with joint columns `request_count`, `it_tokens_sum`, `ot_tokens_sum`, `offered_request_count`, `missing_token_request_count`. The real vectors go to `real_vectors.parquet`. No shifted account-minute data are written.
+
+**`src/b3_convergence.py`:** the prospective criterion, described in the next section.
+
+**`scripts/run_step_5_b3_randomization.py`:**
+- Subcommands: `describe` (reads no data), `status [--verify]`, and `run`.
+- `run` requires `--confirm-approved-empirical-run`. It checks `B2_COMPLETE.json` and accepts research run directories only under `outputs/step_5_round2_b3/`.
+- `--pilot` requires `outputs/step_5_round2_b3_pilot/` and uses master seed + 1,000,000, so a pilot draw is never a research draw and cannot be combined with one.
+- Resource settings: DuckDB 2 GB, 1 thread, 30 GB temp; RSS review 4 GiB and hard stop 6 GiB; pressure polling; a preflight gate before each draw (pressure, available memory of at least 2.5 GiB, swap recorded, AC power, disk headroom, no duplicate job); a per-draw watchdog of 1,800 s.
+- Both new run roots are Git-excluded.
+
+### Seeds and prospective convergence criterion
+
+**Seeds and draws:**
+- Seeds as listed above: W1 5201, W2 5202, W3 5203, full_42d 5242. Matched sensitivity experiments share each window's draws.
+- Proposed initial draws: 100 per experiment.
+
+**Monitored (gating) outcomes:** for every experiment, the full-period p99 and maximum of input tokens, output tokens and included requests. For experiments with the offered companion, also the p99 and maximum of offered requests.
+
+**Rules** (`src/b3_convergence.py`), each against a fixed scale R, the real outcome:
+- **Stability:** |mean₁₀₀ − mean₇₅| ≤ 0.01·|R|.
+- **Precision:** MCSE₁₀₀ = sd/√100 ≤ 0.002·|R|.
+- Sensitivity outcomes use the 163,840-cap real value as R.
+
+**Gating paired contrasts** (same draw index; d = A − B):
+- top10_fixed − whole_day; random_minute − whole_day; within_week − whole_day; regime_whole_day − whole_day;
+- dominant_fixed_whole_day − whole_day; dominant_fixed_regime_whole_day − regime_whole_day;
+- whole_day_cap163840 − whole_day; regime_whole_day_cap163840 − regime_whole_day.
+
+The same two rules apply to d, with scale equal to the primary real value of the same metric. The contrast itself is never the denominator, because it can be near zero.
+
+**Zero scale:** if R = 0, the outcome counts as met only if every draw is exactly zero; otherwise it is `undefined_scale` and counts as not met.
+
+**Reporting:** mean and MCSE at 25, 50, 75 and 100 draws. Weekly and half-period outcomes are reported but do not gate.
+
+**If the criterion is not met:**
+- The recommended draw count is the maximum, over failing outcomes, of n·(MCSE / limit)² for precision failures and 2n for stability failures, rounded up to a multiple of 25.
+- The run stops for approval and is never extended automatically.
+- Seeds and rules are not changed in response to observed effects.
+
+**Retrospective check, planning only, not a B3 outcome:** applied to the existing round-1 100-draw results, the criterion would pass every p99 outcome. Output-token maxima would narrowly fail (MCSE 0.21–0.23% of the real value against the 0.2% limit, recommending 125–150 draws), so round-2 maxima may need more draws.
+
+**Scope of Monte Carlo precision:** it describes the randomization of this trace only. It does not capture uncertainty across historical periods, workload regimes, token treatment, trace measurement or future traffic.
+
+### Synthetic validation (`tests/test_expanded_rotation.py`; 27 new tests; full suite 92 passed in 9.4 s)
+
+The tests cover:
+- **Round 1:** the fingerprint is unchanged; 14-day vectors, metrics and offset streams are reproduced exactly; a hand-checkable toy mapping (whole-day wrap, regime intervals, a fixed transition day, a held dominant row).
+- **Windows and quantiles:**
+  - window lengths of 3, 14, 21 and 42 days, with offsets restricted to whole days;
+  - six-week within-week rotation, where every row stays in its week and weekly totals are exact;
+  - the p99 order statistic x_(9980), x_(19959), x_(59876) and busiest-set sizes 101, 202, 605;
+  - a real-size 42-day payload of 181,440 rows for two experiments, with zero-workload minutes retained.
+- **Regime experiments:**
+  - partition validation (missing, non-aligned, non-one-day and empty-interval partitions are rejected);
+  - 14- and 42-day regime rotations with the transition day held exactly;
+  - no account-minute crossing an interval, and exact per-account, per-interval totals.
+- **Dominant account:**
+  - it is held, and every other account keeps the unrestricted offsets;
+  - the difference vector equals the dominant account's own real-minus-rotated vector.
+- **Offered and sensitivity matching:**
+  - offered-only accounts leave filtered draws unchanged;
+  - shared offsets across offered, missing and sensitivity vectors;
+  - non-nested populations are rejected.
+- **Integrity:**
+  - tampered values and across-interval moves are rejected;
+  - integer-precision guards (fractional sums, sums at or above 2^53);
+  - checksum and projected-temp guards.
+- **Runner behavior:**
+  - deterministic, order-independent and batched resumption, byte-identical to an uninterrupted run;
+  - tampered checkpoints are rejected by `status --verify`, quarantined on resume and recomputed identically;
+  - a changed seed is refused;
+  - RSS review, preflight failure and hard stop are each resumable;
+  - critical pressure interrupts a running DuckDB query, leaving no false completion.
+- **Criterion and launcher:**
+  - the convergence criterion (met, precision failure and recommendation, stability failure, zero and undefined scale, contrast scales);
+  - the launcher's fixed windows, seeds, experiments, partition and pilot separation.
+
+### Resource estimates (from measured B2 sizes and round-1 timing; unmeasured until a pilot)
+
+**Basis:**
+- Round 1 took 5.08 s per four-experiment draw over 50.0M rows, about 25 ns per row scanned and including per-draw overhead. Peak sampled RSS was 2.35 GB.
+- Round 2 scans the token derivative and, for primary experiments, the offered derivative.
+- Generating offsets for 130–133k accounts adds about 0.5–1 s per draw in Python.
+
+| Run | Rows (primary / offered) | Row-scans per draw | Estimated s/draw | 100 draws | Output per 100 draws |
+|---|---|---|---|---|---|
+| W1 | 66.6M / 70.7M | ≈753M | ≈20 (15–45) | ≈35 min (25–75) | ≈0.25 GB |
+| W2 | 11.7M / 12.0M | ≈107M | ≈3–6 | ≈5–10 min | ≈0.2 GB |
+| W3 | 12.2M / 12.5M | ≈111M | ≈3–6 | ≈5–10 min | ≈0.2 GB |
+| full_42d | 90.6M / 95.2M | ≈1,110M | ≈30 (25–75) | ≈55 min (40–125) | ≈0.85 GB |
+
+- **Total for the four windows at 100 draws:** about 1.7 h nominal, at most about 4 h, sequential. Each session also rebuilds the identity in about 1–3 minutes (checksums of up to about 2.9 GB, plus about 14 aggregate scans).
+- **Early versus late windows:** W1 and full_42d have about 6–9 times W2's rows and about 11 times its accounts, so their run times differ by roughly an order of magnitude.
+- **Memory:** DuckDB at 2 GB, plus up to about 0.3 GB of per-draw Python vectors for full_42d (484k vector rows). Expected peak RSS is about 2.5–3.5 GB, below the 4 GiB review threshold. This is unverified.
+- **Temp:** rotation queries hash-join a small offset table and aggregate to at most 60,480 groups, so little or no spill is expected. This is unmeasured; the 30 GB cap applies.
+- **Persistent outputs:** about 1.5 GB for all research runs. Free disk was about 211 GB.
+
+### Proposed performance pilot (not executed; requires approval)
+
+**Purpose:** measure the generalized engine on real data (seconds per draw, RSS, temp, output bytes, identity time). Pilot outcome values would not be inspected or reported.
+
+**Isolation:**
+- runs go under `outputs/step_5_round2_b3_pilot/` with `--pilot`;
+- seeds are the approved seed + 1,000,000, so pilot draws differ from every research draw, and the run identity prevents combining them;
+- pilot artifacts are kept apart from research artifacts and can be deleted after the report.
+
+**Sequence:**
+1. **P1, W2, 2 draws:** the smallest window, an end-to-end check. Includes the identity build, which verifies the real vectors against the B2 window summaries. About 1–2 min.
+2. **P2, W1, 2 draws:** the largest account population; tests whether per-row cost grows with about 130k accounts. About 2–4 min.
+3. **P3, full_42d, 2 draws:** the largest payload and all regime and dominant-account paths. About 3–5 min.
+
+W3 is structurally identical to W2, so it is omitted. Stop and report after each stage if any resource threshold is crossed.
+
+### Recommended empirical execution sequence (after pilot approval and results)
+
+1. Run W2, W3, W1 and then full_42d at 100 draws each: smallest to largest, one process at a time, in batches of 25 using `--max-new-draws`.
+2. After each window, produce the convergence report at 25, 50, 75 and 100 draws.
+3. If a gating outcome or contrast fails, stop and ask for approval of the recommended draw count.
+4. Interpretation and reporting are a separate stage.
+
+### Interpretation constraints (carried forward)
+
+- Offered invocation demand is not recorded-token workload.
+- Missing-token requests have unknown token requirements and unknown GPU-work implications.
+- The 03-31 discontinuity is observed; its cause is unknown.
+- The free-access policy change and the calendar mapping are unverified hypotheses.
+- Regime-preserving rotation addresses one source of nonstationarity. It does not remove all trends, and it does not identify a causal effect.
+- Dominant-account-fixed results do not show that large-account interactions are irrelevant.
+- The 125 zero-request minutes remain part of the observed workload; their causes are unknown.
+- W1–W3 are replication evidence. They are not automatically independent samples and do not form a confidence interval.
+- Token-demand contrasts are not GPU capacity, cost or power premiums.
+
+### Outstanding questions for William Nixon (preserved; not contacted)
+
+1. The timestamp-normalization procedure and calendar offset.
+2. The cause of the account-population discontinuity at normalized 1970-03-31 11:29.
+3. The meaning and measurement of missing `it`/`ot`, and why missingness varies over time.
+4. The historical context limit and `max_model_len` for the chute, and whether `it` is measured before or after truncation (Step 2).
+5. The reliability of extreme `ot` values.
+6. Within-day zero-request runs.
