@@ -1,0 +1,4668 @@
+{
+  "aggregation": "exact count(*) by chute_id x valid user_id x date_trunc('hour', started_at); invalid-account rows as chute x status x hour buckets; invalid-chute rows as status x status x hour buckets; no raw invalid identifiers, no request-level rows and no individual timestamps persisted",
+  "automatic_retries": 0,
+  "budget_measure": {
+    "metadata": "application response-body bytes read by the budgeted transport",
+    "scan": "sum of Content-Length of DuckDB-logged GET responses (all attempts, incl. footer reads)"
+  },
+  "budgets": {
+    "metadata": 250000,
+    "round_3_scan": 950000000,
+    "round_4_scan": 700000000,
+    "total_new_gate_b": 1650250000
+  },
+  "code_fingerprints": {
+    "scripts/run_gate_b_screening.py": "6ac38e8eaf5c6430b34238991991134aae4c87fb55f83ccacceb0b1680ca6f6c",
+    "src/blockwise_extraction.py": "2f9876a6ffba280697f7f6b502e560be903dcb228f17807981c1f32b99d7a03f",
+    "src/checkpointed_rotation.py": "231e0f9e9365faeb116e34f6eb9c0186ea216453318c78b53be9a8ccb3510643",
+    "src/dataset_catalog.py": "5e9f38224c51adc0217cd3f2ef023c7574964d37438ca42f4ba0d33b0a36e00c",
+    "src/gate_a_inspection.py": "7ba2a263c0c8ddfd91f10ac02ee7d57a1d1a2d944a676f1fd442a953587090c6",
+    "src/gate_b_execution.py": "d540b39034828210b7b9c29c0105753d61b0eb52d76a631a47fd395dd39bc6ed",
+    "src/gate_b_screening.py": "bbaf25a8c5f83db7aaa8cb4ed75d4d472e3a19a2d4cfc2be1c7c41bcbb006bac",
+    "src/machine_state.py": "6264394904540b41b9159a2b18fbe56745d45963025a888157bd674781a827f5",
+    "src/process_sampler.py": "a679c06c03d9c3d96da2b0f6cef1b426df090918199a5d09a362cd376422041f",
+    "src/round_discovery.py": "aad46119e44c5d5d8c4f656ce20540176a034e61cd1557087706a030e262da05"
+  },
+  "criteria": {
+    "invalid_account_flag": "invalid-account rows > 1% of observed rows",
+    "near_threshold": "exactly one numerical criterion missed, within 10% relative, all others met, coverage met",
+    "primary": {
+      "max_largest_share": "1/5",
+      "max_top10_share": "1/2",
+      "min_accounts": 10000,
+      "min_median_daily_accounts": 2000,
+      "valid_rows_all_seven_days": true
+    },
+    "ranking": [
+      "distinct_valid_accounts desc",
+      "observed_invocation_rows desc",
+      "chute_id asc"
+    ],
+    "secondary": {
+      "max_largest_share": "1/5",
+      "max_top10_share": "1/2",
+      "min_accounts": 5000,
+      "min_median_daily_accounts": 1000,
+      "valid_rows_all_seven_days": true
+    },
+    "shortlist": "top 10 union primary union secondary union near-threshold"
+  },
+  "dataset_repository": "harvardMadsys/chutes_metadata",
+  "dataset_revision": "85722e694bf7bb8a5a5ccdf70424fa5998372467",
+  "execution_order": [
+    "metadata",
+    "round_3",
+    "round_4",
+    "report"
+  ],
+  "expected_physical_types": {
+    "chute_id": "BYTE_ARRAY",
+    "rehash_round": "INT32",
+    "started_at": "INT64",
+    "user_id": "BYTE_ARRAY"
+  },
+  "expected_source_columns": [
+    "invocation_id",
+    "function_name",
+    "chute_id",
+    "user_id",
+    "rehash_round",
+    "instance_id",
+    "started_at",
+    "completed_at",
+    "it",
+    "ot",
+    "ct",
+    "ttft"
+  ],
+  "fields": [
+    "user_id",
+    "chute_id",
+    "rehash_round",
+    "started_at"
+  ],
+  "gate": "Step 6 Gate B: four-field diversified-model screening of the locked round-3 and round-4 windows",
+  "gate_a_provenance": {
+    "artifacts": {
+      "COMPLETE.json": "b6dc331b0a207493e32062bf9481b611062d77e86d3e1bca14e79bf91470cc89",
+      "analysis.json": "bf0d8690bbebf5dcbe8573ece389f803af6cefb89e26a14e81e2438aa18663d3",
+      "paths_info.json": "c555776175a5ca6129430de57ea13ed7ac8333e2e87021518457cf0fd8eb886d"
+    },
+    "plan_path": "plans/step_6_gate_a_rounds34_plan.json",
+    "plan_sha256": "9d00f39fb17bc280b3f6b613a90e8f6db5b4a66fdd315f6cd570464dd3e2b73b",
+    "run_directory": "outputs/step_6_gate_a_rounds34"
+  },
+  "identifier_validity": "non-null and length(trim(x)) > 0; valid identifiers kept exactly (Step 1.4 convention)",
+  "interruption_margin_bytes": 50000000,
+  "metadata": {
+    "num_row_groups": 1,
+    "num_rows": 4558,
+    "path": "data/chute_models.parquet",
+    "schema": [
+      [
+        "chute_id",
+        "string"
+      ],
+      [
+        "name",
+        "string"
+      ],
+      [
+        "invocation_count",
+        "int64"
+      ],
+      [
+        "current_estimated_price",
+        "double"
+      ],
+      [
+        "supported_gpus",
+        "string"
+      ]
+    ],
+    "size_bytes": 199541,
+    "source_of_expectation": "Step 1 footer review (65,536-byte range) and Step 1.4c fetch (199,541-byte range response)",
+    "transport_limits": {
+      "allowed_redirect_hosts": [
+        "us.aws.cdn.hf.co"
+      ],
+      "allowed_request_hosts": [
+        "huggingface.co"
+      ],
+      "automatic_retries": 0,
+      "footer_cap_bytes": 250000,
+      "footer_review_bytes": 250000,
+      "http_timeout_seconds": 60,
+      "max_application_requests": 2,
+      "max_cumulative_response_body_bytes": 250000,
+      "max_redirect_hops_per_request": 1,
+      "max_redirect_hops_total": 1,
+      "paths_info_max_body_bytes": 65536
+    },
+    "url": "https://huggingface.co/datasets/harvardMadsys/chutes_metadata/resolve/85722e694bf7bb8a5a5ccdf70424fa5998372467/data/chute_models.parquet"
+  },
+  "paths_info_url": "https://huggingface.co/api/datasets/harvardMadsys/chutes_metadata/paths-info/85722e694bf7bb8a5a5ccdf70424fa5998372467",
+  "plan_format": "chutes-step6-gate-b-plan/1",
+  "preservation_snapshot_sha256": "7fc8751404d9ee68a3d09ddfb59c373865c57898428877406090ab3cdff2b262",
+  "prior_service_evidence": {
+    "154ad01c-a431-5744-83c8-651215124360": [
+      "deepseek-ai/DeepSeek-V3-0324",
+      "text_generation_verified_step_1_4d"
+    ],
+    "41d0bdad-9127-5d30-8d9f-e743577f4293": [
+      "Qwen/Qwen2.5-VL-32B-Instruct",
+      "multimodal_vision_language_step_1_4d"
+    ],
+    "44e8f7a0-67f3-51a2-bd4a-5f75b88a9132": [
+      "microsoft/MAI-DS-R1-FP8",
+      "text_generation_verified_step_1_4d"
+    ],
+    "46533f4b-b572-52e6-8a84-1615fcdcd12c": [
+      "Qwen/Qwen3-235B-A22B",
+      "text_generation_verified_step_1_4d"
+    ],
+    "aef797d4-f375-5beb-9986-3ad245947469": [
+      "tngtech/DeepSeek-R1T-Chimera",
+      "text_generation_verified_step_1_4d"
+    ],
+    "de510462-c319-543b-9c67-00bcf807d2a7": [
+      "deepseek-ai/DeepSeek-R1",
+      "text_generation_verified_step_1_4d"
+    ],
+    "fa4181ad-0cf1-5531-afdb-bbffbf2ff945": [
+      "deepseek-ai/DeepSeek-V3",
+      "text_generation_verified_step_1_4d"
+    ]
+  },
+  "resolve_url_template": "https://huggingface.co/datasets/harvardMadsys/chutes_metadata/resolve/85722e694bf7bb8a5a5ccdf70424fa5998372467/{path}",
+  "resources": {
+    "critical_pressure_level": 4,
+    "duckdb_max_temp_directory_size": "30GB",
+    "duckdb_memory_limit": "2GB",
+    "duckdb_temp_hard_bytes": 30000000000,
+    "duckdb_threads": 1,
+    "duplicate_process_patterns": [
+      "run_gate_b_screening",
+      "run_step_5_b3_randomization",
+      "run_step_5_blockwise_extraction",
+      "run_gate_a_round_discovery",
+      "run_step_2_full_request_extract"
+    ],
+    "free_disk_margin_bytes": 10000000000,
+    "max_background_received_bytes_per_second": 2000000,
+    "min_available_bytes": 2684354560,
+    "monitor_sample_interval_seconds": 0.5,
+    "notes": "DuckDB memory_limit is a buffer-manager setting, not a hard process cap. Machine-wide received bytes include unrelated traffic and TLS/headers and can overshoot while a request is in flight; they are an interruption safeguard, not an exact HTTP cap.",
+    "preflight_max_wait_seconds": 21600,
+    "preflight_wait_seconds": 60,
+    "projected_temp_high_bytes": 4000000000,
+    "projected_temp_review_bytes": 27000000000,
+    "require_ac_power": true,
+    "rss_hard_bytes": 6442450944,
+    "rss_review_bytes": 4294967296,
+    "scan_timeout_seconds": 3600
+  },
+  "round1_calibration": {
+    "path": "outputs/step_6_round1_calibration/round1_screen_calibration.json",
+    "sha256": "c19e793825f6d69efb628f4259a7af697d52fec2bd8fed32a9c8589ddeb2d579"
+  },
+  "rounds": {
+    "3": {
+      "boundary_row_groups": [
+        "s21:rg073",
+        "s22:rg097"
+      ],
+      "exact_compressed_bytes_by_field": {
+        "chute_id": 96832047,
+        "rehash_round": 340515,
+        "started_at": 391035034,
+        "user_id": 130910576
+      },
+      "exact_compressed_bytes_total": 619118172,
+      "expected_http_bytes_high": 794471261,
+      "machine_wide_interrupt_bytes": 900000000,
+      "predicate": "started_at >= window_start AND started_at < window_end AND rehash_round = r",
+      "rehash_round": 3,
+      "reserved_baseline_not_acquired": [
+        "1970-05-24 00:00:00",
+        "1970-06-21 00:00:00"
+      ],
+      "row_group_count": 161,
+      "row_group_ranges": {
+        "21": "73-135",
+        "22": "0-97"
+      },
+      "row_groups": [
+        {
+          "compressed_bytes": {
+            "chute_id": 695923,
+            "rehash_round": 2115,
+            "started_at": 2421545,
+            "user_id": 926407
+          },
+          "index": 73,
+          "key": "s21:rg073",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 00:07:04.369971",
+          "started_at_min": "1970-06-20 23:09:30.153957"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 638509,
+            "rehash_round": 2115,
+            "started_at": 2416782,
+            "user_id": 867851
+          },
+          "index": 74,
+          "key": "s21:rg074",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 01:03:06.042833",
+          "started_at_min": "1970-06-21 00:07:04.370766"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 663300,
+            "rehash_round": 2115,
+            "started_at": 2416848,
+            "user_id": 924934
+          },
+          "index": 75,
+          "key": "s21:rg075",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 01:58:55.647193",
+          "started_at_min": "1970-06-21 01:03:06.043290"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 726145,
+            "rehash_round": 2115,
+            "started_at": 2416312,
+            "user_id": 920195
+          },
+          "index": 76,
+          "key": "s21:rg076",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 02:54:04.053219",
+          "started_at_min": "1970-06-21 01:58:55.658586"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 654053,
+            "rehash_round": 2115,
+            "started_at": 2419430,
+            "user_id": 821297
+          },
+          "index": 77,
+          "key": "s21:rg077",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 03:51:41.166674",
+          "started_at_min": "1970-06-21 02:54:04.053946"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 670159,
+            "rehash_round": 2115,
+            "started_at": 2431756,
+            "user_id": 724209
+          },
+          "index": 78,
+          "key": "s21:rg078",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 04:56:15.211250",
+          "started_at_min": "1970-06-21 03:51:41.171983"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 595476,
+            "rehash_round": 2115,
+            "started_at": 2432114,
+            "user_id": 717043
+          },
+          "index": 79,
+          "key": "s21:rg079",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 06:00:53.874967",
+          "started_at_min": "1970-06-21 04:56:15.211777"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 651473,
+            "rehash_round": 2115,
+            "started_at": 2427754,
+            "user_id": 707677
+          },
+          "index": 80,
+          "key": "s21:rg080",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 07:04:02.959162",
+          "started_at_min": "1970-06-21 06:00:53.879646"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 598044,
+            "rehash_round": 2115,
+            "started_at": 2427256,
+            "user_id": 679024
+          },
+          "index": 81,
+          "key": "s21:rg081",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 08:05:58.863653",
+          "started_at_min": "1970-06-21 07:04:02.960147"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 627774,
+            "rehash_round": 2115,
+            "started_at": 2445445,
+            "user_id": 779295
+          },
+          "index": 82,
+          "key": "s21:rg082",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 09:17:17.001264",
+          "started_at_min": "1970-06-21 08:05:58.867954"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 721209,
+            "rehash_round": 2115,
+            "started_at": 2445377,
+            "user_id": 820385
+          },
+          "index": 83,
+          "key": "s21:rg083",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 10:30:40.229177",
+          "started_at_min": "1970-06-21 09:17:17.005040"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 608764,
+            "rehash_round": 2115,
+            "started_at": 2405432,
+            "user_id": 685949
+          },
+          "index": 84,
+          "key": "s21:rg084",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 11:20:37.433687",
+          "started_at_min": "1970-06-21 10:30:40.229331"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 588419,
+            "rehash_round": 2115,
+            "started_at": 2407234,
+            "user_id": 754045
+          },
+          "index": 85,
+          "key": "s21:rg085",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 12:11:53.882774",
+          "started_at_min": "1970-06-21 11:20:37.442581"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 539868,
+            "rehash_round": 2115,
+            "started_at": 2414899,
+            "user_id": 741180
+          },
+          "index": 86,
+          "key": "s21:rg086",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 13:06:47.998659",
+          "started_at_min": "1970-06-21 12:11:53.893362"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 669703,
+            "rehash_round": 2115,
+            "started_at": 2400022,
+            "user_id": 756770
+          },
+          "index": 87,
+          "key": "s21:rg087",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 13:54:07.185155",
+          "started_at_min": "1970-06-21 13:06:48.004119"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 577150,
+            "rehash_round": 2115,
+            "started_at": 2404125,
+            "user_id": 720837
+          },
+          "index": 88,
+          "key": "s21:rg088",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 14:43:12.349397",
+          "started_at_min": "1970-06-21 13:54:07.186007"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 528796,
+            "rehash_round": 2115,
+            "started_at": 2383306,
+            "user_id": 615681
+          },
+          "index": 89,
+          "key": "s21:rg089",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 15:21:19.064667",
+          "started_at_min": "1970-06-21 14:43:12.349827"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 534940,
+            "rehash_round": 2115,
+            "started_at": 2380604,
+            "user_id": 618655
+          },
+          "index": 90,
+          "key": "s21:rg090",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 15:58:12.078349",
+          "started_at_min": "1970-06-21 15:21:19.065018"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 494310,
+            "rehash_round": 2115,
+            "started_at": 2381721,
+            "user_id": 631648
+          },
+          "index": 91,
+          "key": "s21:rg091",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 16:35:28.489695",
+          "started_at_min": "1970-06-21 15:58:12.081959"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 552821,
+            "rehash_round": 2115,
+            "started_at": 2392363,
+            "user_id": 682543
+          },
+          "index": 92,
+          "key": "s21:rg092",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 17:18:10.501015",
+          "started_at_min": "1970-06-21 16:35:28.493329"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 493683,
+            "rehash_round": 2115,
+            "started_at": 2403046,
+            "user_id": 701235
+          },
+          "index": 93,
+          "key": "s21:rg093",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 18:06:57.363046",
+          "started_at_min": "1970-06-21 17:18:10.501228"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 521519,
+            "rehash_round": 2115,
+            "started_at": 2416363,
+            "user_id": 752012
+          },
+          "index": 94,
+          "key": "s21:rg094",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 19:02:35.282934",
+          "started_at_min": "1970-06-21 18:06:57.363439"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 528760,
+            "rehash_round": 2115,
+            "started_at": 2398737,
+            "user_id": 697768
+          },
+          "index": 95,
+          "key": "s21:rg095",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 19:49:52.659668",
+          "started_at_min": "1970-06-21 19:02:35.292812"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 505768,
+            "rehash_round": 2115,
+            "started_at": 2383674,
+            "user_id": 639828
+          },
+          "index": 96,
+          "key": "s21:rg096",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 20:28:34.725467",
+          "started_at_min": "1970-06-21 19:49:52.659738"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 542029,
+            "rehash_round": 2115,
+            "started_at": 2384862,
+            "user_id": 652107
+          },
+          "index": 97,
+          "key": "s21:rg097",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 21:07:37.524115",
+          "started_at_min": "1970-06-21 20:28:34.727328"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 603956,
+            "rehash_round": 2115,
+            "started_at": 2382598,
+            "user_id": 692044
+          },
+          "index": 98,
+          "key": "s21:rg098",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 21:45:32.204644",
+          "started_at_min": "1970-06-21 21:07:37.528133"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 548490,
+            "rehash_round": 2115,
+            "started_at": 2396540,
+            "user_id": 736762
+          },
+          "index": 99,
+          "key": "s21:rg099",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 22:30:11.470840",
+          "started_at_min": "1970-06-21 21:45:32.207857"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 586392,
+            "rehash_round": 2115,
+            "started_at": 2397949,
+            "user_id": 790345
+          },
+          "index": 100,
+          "key": "s21:rg100",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-21 23:15:40.422102",
+          "started_at_min": "1970-06-21 22:30:11.472518"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 589083,
+            "rehash_round": 2115,
+            "started_at": 2405322,
+            "user_id": 865108
+          },
+          "index": 101,
+          "key": "s21:rg101",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 00:04:54.207576",
+          "started_at_min": "1970-06-21 23:15:40.423648"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 586642,
+            "rehash_round": 2115,
+            "started_at": 2391543,
+            "user_id": 719982
+          },
+          "index": 102,
+          "key": "s21:rg102",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 00:47:36.807975",
+          "started_at_min": "1970-06-22 00:04:54.224464"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 563061,
+            "rehash_round": 2115,
+            "started_at": 2388335,
+            "user_id": 745995
+          },
+          "index": 103,
+          "key": "s21:rg103",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 01:29:10.666703",
+          "started_at_min": "1970-06-22 00:47:36.809206"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 606248,
+            "rehash_round": 2115,
+            "started_at": 2387755,
+            "user_id": 735182
+          },
+          "index": 104,
+          "key": "s21:rg104",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 02:10:03.342001",
+          "started_at_min": "1970-06-22 01:29:10.667233"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 675965,
+            "rehash_round": 2115,
+            "started_at": 2404324,
+            "user_id": 872083
+          },
+          "index": 105,
+          "key": "s21:rg105",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 02:59:17.100501",
+          "started_at_min": "1970-06-22 02:10:03.343394"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 618385,
+            "rehash_round": 2115,
+            "started_at": 2395933,
+            "user_id": 731257
+          },
+          "index": 106,
+          "key": "s21:rg106",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 03:42:41.244010",
+          "started_at_min": "1970-06-22 02:59:17.101401"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 556887,
+            "rehash_round": 2115,
+            "started_at": 2399580,
+            "user_id": 677850
+          },
+          "index": 107,
+          "key": "s21:rg107",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 04:29:09.688187",
+          "started_at_min": "1970-06-22 03:42:41.246257"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 525317,
+            "rehash_round": 2115,
+            "started_at": 2406205,
+            "user_id": 599578
+          },
+          "index": 108,
+          "key": "s21:rg108",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 05:19:58.160045",
+          "started_at_min": "1970-06-22 04:29:09.690665"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 492968,
+            "rehash_round": 2115,
+            "started_at": 2430825,
+            "user_id": 647073
+          },
+          "index": 109,
+          "key": "s21:rg109",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 06:16:27.860189",
+          "started_at_min": "1970-06-22 05:19:58.162457"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 514402,
+            "rehash_round": 2115,
+            "started_at": 2412252,
+            "user_id": 656151
+          },
+          "index": 110,
+          "key": "s21:rg110",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 07:09:32.680539",
+          "started_at_min": "1970-06-22 06:16:27.871522"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 526868,
+            "rehash_round": 2115,
+            "started_at": 2406115,
+            "user_id": 622719
+          },
+          "index": 111,
+          "key": "s21:rg111",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 08:00:39.137470",
+          "started_at_min": "1970-06-22 07:09:32.680723"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 501111,
+            "rehash_round": 2115,
+            "started_at": 2401789,
+            "user_id": 612442
+          },
+          "index": 112,
+          "key": "s21:rg112",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 08:48:32.053066",
+          "started_at_min": "1970-06-22 08:00:39.139347"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 495984,
+            "rehash_round": 2115,
+            "started_at": 2397892,
+            "user_id": 612680
+          },
+          "index": 113,
+          "key": "s21:rg113",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 09:34:45.213757",
+          "started_at_min": "1970-06-22 08:48:32.055764"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 501875,
+            "rehash_round": 2115,
+            "started_at": 2397014,
+            "user_id": 620912
+          },
+          "index": 114,
+          "key": "s21:rg114",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 10:20:03.972389",
+          "started_at_min": "1970-06-22 09:34:45.216687"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 502512,
+            "rehash_round": 2115,
+            "started_at": 2395691,
+            "user_id": 614860
+          },
+          "index": 115,
+          "key": "s21:rg115",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 11:04:51.160410",
+          "started_at_min": "1970-06-22 10:20:03.973110"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 518638,
+            "rehash_round": 2115,
+            "started_at": 2393809,
+            "user_id": 657831
+          },
+          "index": 116,
+          "key": "s21:rg116",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 11:48:50.460143",
+          "started_at_min": "1970-06-22 11:04:51.166879"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 518093,
+            "rehash_round": 2115,
+            "started_at": 2392675,
+            "user_id": 647833
+          },
+          "index": 117,
+          "key": "s21:rg117",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 12:31:22.803814",
+          "started_at_min": "1970-06-22 11:48:50.460853"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 521280,
+            "rehash_round": 2115,
+            "started_at": 2397442,
+            "user_id": 706894
+          },
+          "index": 118,
+          "key": "s21:rg118",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 13:16:56.889248",
+          "started_at_min": "1970-06-22 12:31:22.804198"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 527026,
+            "rehash_round": 2115,
+            "started_at": 2402960,
+            "user_id": 712141
+          },
+          "index": 119,
+          "key": "s21:rg119",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 14:05:49.560415",
+          "started_at_min": "1970-06-22 13:16:56.904183"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 493899,
+            "rehash_round": 2115,
+            "started_at": 2404206,
+            "user_id": 688813
+          },
+          "index": 120,
+          "key": "s21:rg120",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 14:55:02.574175",
+          "started_at_min": "1970-06-22 14:05:49.560975"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 507389,
+            "rehash_round": 2115,
+            "started_at": 2403735,
+            "user_id": 718923
+          },
+          "index": 121,
+          "key": "s21:rg121",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 15:43:55.565435",
+          "started_at_min": "1970-06-22 14:55:02.575570"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 502311,
+            "rehash_round": 2115,
+            "started_at": 2401871,
+            "user_id": 743584
+          },
+          "index": 122,
+          "key": "s21:rg122",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 16:32:36.217785",
+          "started_at_min": "1970-06-22 15:43:55.571726"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 522775,
+            "rehash_round": 2115,
+            "started_at": 2405229,
+            "user_id": 724516
+          },
+          "index": 123,
+          "key": "s21:rg123",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 17:22:07.902559",
+          "started_at_min": "1970-06-22 16:32:36.227645"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 520866,
+            "rehash_round": 2115,
+            "started_at": 2407070,
+            "user_id": 711302
+          },
+          "index": 124,
+          "key": "s21:rg124",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 18:12:32.579507",
+          "started_at_min": "1970-06-22 17:22:07.903013"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 511648,
+            "rehash_round": 2115,
+            "started_at": 2412426,
+            "user_id": 712313
+          },
+          "index": 125,
+          "key": "s21:rg125",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 19:05:57.594413",
+          "started_at_min": "1970-06-22 18:12:32.583828"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 579119,
+            "rehash_round": 2115,
+            "started_at": 2416227,
+            "user_id": 715080
+          },
+          "index": 126,
+          "key": "s21:rg126",
+          "num_rows": 1001383,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 20:02:00.669287",
+          "started_at_min": "1970-06-22 19:05:57.594718"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 565504,
+            "rehash_round": 2115,
+            "started_at": 2422460,
+            "user_id": 751119
+          },
+          "index": 127,
+          "key": "s21:rg127",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 21:01:45.733801",
+          "started_at_min": "1970-06-22 20:02:00.678249"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 628901,
+            "rehash_round": 2115,
+            "started_at": 2418053,
+            "user_id": 813126
+          },
+          "index": 128,
+          "key": "s21:rg128",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 21:58:23.732054",
+          "started_at_min": "1970-06-22 21:01:45.739321"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 603794,
+            "rehash_round": 2115,
+            "started_at": 2412594,
+            "user_id": 822449
+          },
+          "index": 129,
+          "key": "s21:rg129",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 22:52:33.884925",
+          "started_at_min": "1970-06-22 21:58:23.732539"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 648969,
+            "rehash_round": 2115,
+            "started_at": 2413252,
+            "user_id": 853325
+          },
+          "index": 130,
+          "key": "s21:rg130",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-22 23:46:24.468426",
+          "started_at_min": "1970-06-22 22:52:33.896664"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 622406,
+            "rehash_round": 2115,
+            "started_at": 2409334,
+            "user_id": 865979
+          },
+          "index": 131,
+          "key": "s21:rg131",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-23 00:38:44.276328",
+          "started_at_min": "1970-06-22 23:46:24.470275"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 725445,
+            "rehash_round": 2115,
+            "started_at": 2409904,
+            "user_id": 859529
+          },
+          "index": 132,
+          "key": "s21:rg132",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-23 01:31:23.426998",
+          "started_at_min": "1970-06-23 00:38:44.276876"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 627068,
+            "rehash_round": 2115,
+            "started_at": 2407722,
+            "user_id": 854091
+          },
+          "index": 133,
+          "key": "s21:rg133",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-23 02:21:56.257008",
+          "started_at_min": "1970-06-23 01:31:23.427587"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 610012,
+            "rehash_round": 2115,
+            "started_at": 2409007,
+            "user_id": 876873
+          },
+          "index": 134,
+          "key": "s21:rg134",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-23 03:13:22.512144",
+          "started_at_min": "1970-06-23 02:21:56.261810"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 563186,
+            "rehash_round": 2115,
+            "started_at": 2406377,
+            "user_id": 802811
+          },
+          "index": 135,
+          "key": "s21:rg135",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 21,
+          "started_at_max": "1970-06-23 04:03:37.577580",
+          "started_at_min": "1970-06-23 03:13:22.518128"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 557278,
+            "rehash_round": 2115,
+            "started_at": 2425025,
+            "user_id": 654865
+          },
+          "index": 0,
+          "key": "s22:rg000",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 05:04:58.507447",
+          "started_at_min": "1970-06-23 04:03:37.578621"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 509868,
+            "rehash_round": 2115,
+            "started_at": 2423471,
+            "user_id": 664449
+          },
+          "index": 1,
+          "key": "s22:rg001",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 06:04:19.014790",
+          "started_at_min": "1970-06-23 05:04:58.510221"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 609477,
+            "rehash_round": 2115,
+            "started_at": 2420768,
+            "user_id": 665278
+          },
+          "index": 2,
+          "key": "s22:rg002",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 07:02:23.959661",
+          "started_at_min": "1970-06-23 06:04:19.017976"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 544165,
+            "rehash_round": 2115,
+            "started_at": 2415414,
+            "user_id": 648542
+          },
+          "index": 3,
+          "key": "s22:rg003",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 07:58:12.324218",
+          "started_at_min": "1970-06-23 07:02:23.963853"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 510347,
+            "rehash_round": 2115,
+            "started_at": 2413816,
+            "user_id": 664283
+          },
+          "index": 4,
+          "key": "s22:rg004",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 08:52:37.202343",
+          "started_at_min": "1970-06-23 07:58:12.324319"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 509004,
+            "rehash_round": 2115,
+            "started_at": 2413558,
+            "user_id": 698055
+          },
+          "index": 5,
+          "key": "s22:rg005",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 09:47:17.205571",
+          "started_at_min": "1970-06-23 08:52:37.204494"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 517411,
+            "rehash_round": 2115,
+            "started_at": 2409632,
+            "user_id": 673545
+          },
+          "index": 6,
+          "key": "s22:rg006",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 10:39:54.350333",
+          "started_at_min": "1970-06-23 09:47:17.207461"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 532526,
+            "rehash_round": 2115,
+            "started_at": 2410815,
+            "user_id": 681480
+          },
+          "index": 7,
+          "key": "s22:rg007",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 11:32:34.176804",
+          "started_at_min": "1970-06-23 10:39:54.352331"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 503178,
+            "rehash_round": 2115,
+            "started_at": 2405299,
+            "user_id": 667573
+          },
+          "index": 8,
+          "key": "s22:rg008",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 12:23:00.368416",
+          "started_at_min": "1970-06-23 11:32:34.179892"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 507167,
+            "rehash_round": 2115,
+            "started_at": 2405940,
+            "user_id": 670954
+          },
+          "index": 9,
+          "key": "s22:rg009",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 13:12:57.720895",
+          "started_at_min": "1970-06-23 12:23:00.369786"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 521680,
+            "rehash_round": 2115,
+            "started_at": 2402793,
+            "user_id": 681900
+          },
+          "index": 10,
+          "key": "s22:rg010",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 14:02:09.482716",
+          "started_at_min": "1970-06-23 13:12:57.721200"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 497108,
+            "rehash_round": 2115,
+            "started_at": 2403481,
+            "user_id": 699006
+          },
+          "index": 11,
+          "key": "s22:rg011",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 14:51:20.749046",
+          "started_at_min": "1970-06-23 14:02:09.489477"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 566636,
+            "rehash_round": 2115,
+            "started_at": 2404938,
+            "user_id": 710228
+          },
+          "index": 12,
+          "key": "s22:rg012",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 15:41:31.117498",
+          "started_at_min": "1970-06-23 14:51:20.749677"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 525356,
+            "rehash_round": 2115,
+            "started_at": 2406874,
+            "user_id": 694422
+          },
+          "index": 13,
+          "key": "s22:rg013",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 16:32:04.517491",
+          "started_at_min": "1970-06-23 15:41:31.120246"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 531340,
+            "rehash_round": 2115,
+            "started_at": 2407544,
+            "user_id": 734367
+          },
+          "index": 14,
+          "key": "s22:rg014",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 17:23:08.929728",
+          "started_at_min": "1970-06-23 16:32:04.521692"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 488267,
+            "rehash_round": 2115,
+            "started_at": 2409811,
+            "user_id": 711415
+          },
+          "index": 15,
+          "key": "s22:rg015",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 18:16:09.290037",
+          "started_at_min": "1970-06-23 17:23:08.932689"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 522202,
+            "rehash_round": 2115,
+            "started_at": 2408457,
+            "user_id": 723820
+          },
+          "index": 16,
+          "key": "s22:rg016",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 19:07:19.937738",
+          "started_at_min": "1970-06-23 18:16:09.292124"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 550518,
+            "rehash_round": 2115,
+            "started_at": 2407127,
+            "user_id": 780760
+          },
+          "index": 17,
+          "key": "s22:rg017",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 19:57:23.013540",
+          "started_at_min": "1970-06-23 19:07:19.938583"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 573831,
+            "rehash_round": 2115,
+            "started_at": 2406419,
+            "user_id": 783645
+          },
+          "index": 18,
+          "key": "s22:rg018",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 20:48:14.325673",
+          "started_at_min": "1970-06-23 19:57:23.013617"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 600625,
+            "rehash_round": 2115,
+            "started_at": 2406664,
+            "user_id": 839528
+          },
+          "index": 19,
+          "key": "s22:rg019",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 21:39:00.282988",
+          "started_at_min": "1970-06-23 20:48:14.326931"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 615582,
+            "rehash_round": 2115,
+            "started_at": 2408979,
+            "user_id": 858458
+          },
+          "index": 20,
+          "key": "s22:rg020",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 22:30:24.709592",
+          "started_at_min": "1970-06-23 21:39:00.284889"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 655408,
+            "rehash_round": 2115,
+            "started_at": 2407840,
+            "user_id": 875626
+          },
+          "index": 21,
+          "key": "s22:rg021",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-23 23:21:48.623449",
+          "started_at_min": "1970-06-23 22:30:24.711018"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 572468,
+            "rehash_round": 2115,
+            "started_at": 2405642,
+            "user_id": 872863
+          },
+          "index": 22,
+          "key": "s22:rg022",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 00:11:59.540235",
+          "started_at_min": "1970-06-23 23:21:48.626183"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 582839,
+            "rehash_round": 2115,
+            "started_at": 2405646,
+            "user_id": 824978
+          },
+          "index": 23,
+          "key": "s22:rg023",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 01:02:39.285570",
+          "started_at_min": "1970-06-24 00:11:59.542055"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 653731,
+            "rehash_round": 2115,
+            "started_at": 2406725,
+            "user_id": 809176
+          },
+          "index": 24,
+          "key": "s22:rg024",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 01:53:07.896219",
+          "started_at_min": "1970-06-24 01:02:39.287044"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 707031,
+            "rehash_round": 2115,
+            "started_at": 2406256,
+            "user_id": 860932
+          },
+          "index": 25,
+          "key": "s22:rg025",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 02:43:00.288657",
+          "started_at_min": "1970-06-24 01:53:07.900063"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 544996,
+            "rehash_round": 2115,
+            "started_at": 2405867,
+            "user_id": 793138
+          },
+          "index": 26,
+          "key": "s22:rg026",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 03:32:29.013891",
+          "started_at_min": "1970-06-24 02:43:00.292530"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 545050,
+            "rehash_round": 2115,
+            "started_at": 2405747,
+            "user_id": 791329
+          },
+          "index": 27,
+          "key": "s22:rg027",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 04:22:19.421913",
+          "started_at_min": "1970-06-24 03:32:29.014444"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 577975,
+            "rehash_round": 2115,
+            "started_at": 2403312,
+            "user_id": 845932
+          },
+          "index": 28,
+          "key": "s22:rg028",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 05:10:37.769369",
+          "started_at_min": "1970-06-24 04:22:19.424636"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 566907,
+            "rehash_round": 2115,
+            "started_at": 2407847,
+            "user_id": 714576
+          },
+          "index": 29,
+          "key": "s22:rg029",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 06:02:07.953618",
+          "started_at_min": "1970-06-24 05:10:37.772208"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 475434,
+            "rehash_round": 2115,
+            "started_at": 2419316,
+            "user_id": 646618
+          },
+          "index": 30,
+          "key": "s22:rg030",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 06:59:27.504144",
+          "started_at_min": "1970-06-24 06:02:07.960112"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 489294,
+            "rehash_round": 2115,
+            "started_at": 2414500,
+            "user_id": 667160
+          },
+          "index": 31,
+          "key": "s22:rg031",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 07:54:20.346220",
+          "started_at_min": "1970-06-24 06:59:27.506345"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 539077,
+            "rehash_round": 2115,
+            "started_at": 2432936,
+            "user_id": 763527
+          },
+          "index": 32,
+          "key": "s22:rg032",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 08:59:48.162185",
+          "started_at_min": "1970-06-24 07:54:20.351181"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 529879,
+            "rehash_round": 2115,
+            "started_at": 2448449,
+            "user_id": 817591
+          },
+          "index": 33,
+          "key": "s22:rg033",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 10:15:22.196850",
+          "started_at_min": "1970-06-24 08:59:48.164641"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 562987,
+            "rehash_round": 2115,
+            "started_at": 2470106,
+            "user_id": 851416
+          },
+          "index": 34,
+          "key": "s22:rg034",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 11:40:48.022447",
+          "started_at_min": "1970-06-24 10:15:22.198646"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 596246,
+            "rehash_round": 2115,
+            "started_at": 2456374,
+            "user_id": 895401
+          },
+          "index": 35,
+          "key": "s22:rg035",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 13:00:32.143016",
+          "started_at_min": "1970-06-24 11:40:48.033324"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 599764,
+            "rehash_round": 2115,
+            "started_at": 2447774,
+            "user_id": 869933
+          },
+          "index": 36,
+          "key": "s22:rg036",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 14:15:08.966677",
+          "started_at_min": "1970-06-24 13:00:32.143677"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 561595,
+            "rehash_round": 2115,
+            "started_at": 2448570,
+            "user_id": 818964
+          },
+          "index": 37,
+          "key": "s22:rg037",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 15:29:52.684787",
+          "started_at_min": "1970-06-24 14:15:08.974623"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 555924,
+            "rehash_round": 2115,
+            "started_at": 2452268,
+            "user_id": 858000
+          },
+          "index": 38,
+          "key": "s22:rg038",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 16:47:14.820546",
+          "started_at_min": "1970-06-24 15:29:52.693608"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 545012,
+            "rehash_round": 2115,
+            "started_at": 2449255,
+            "user_id": 882536
+          },
+          "index": 39,
+          "key": "s22:rg039",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 18:02:29.766222",
+          "started_at_min": "1970-06-24 16:47:14.823088"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 558658,
+            "rehash_round": 2115,
+            "started_at": 2453433,
+            "user_id": 891591
+          },
+          "index": 40,
+          "key": "s22:rg040",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 19:20:29.810640",
+          "started_at_min": "1970-06-24 18:02:29.778822"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 585777,
+            "rehash_round": 2115,
+            "started_at": 2467496,
+            "user_id": 973650
+          },
+          "index": 41,
+          "key": "s22:rg041",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 20:47:09.101252",
+          "started_at_min": "1970-06-24 19:20:29.818259"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 625824,
+            "rehash_round": 2115,
+            "started_at": 2456232,
+            "user_id": 1022524
+          },
+          "index": 42,
+          "key": "s22:rg042",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 22:06:55.298321",
+          "started_at_min": "1970-06-24 20:47:09.107180"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 641943,
+            "rehash_round": 2115,
+            "started_at": 2457121,
+            "user_id": 1042425
+          },
+          "index": 43,
+          "key": "s22:rg043",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-24 23:27:23.620598",
+          "started_at_min": "1970-06-24 22:06:55.307792"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 627699,
+            "rehash_round": 2115,
+            "started_at": 2455891,
+            "user_id": 1059255
+          },
+          "index": 44,
+          "key": "s22:rg044",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 00:46:23.694661",
+          "started_at_min": "1970-06-24 23:27:23.629787"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 638876,
+            "rehash_round": 2115,
+            "started_at": 2451618,
+            "user_id": 1126938
+          },
+          "index": 45,
+          "key": "s22:rg045",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 02:03:00.095798",
+          "started_at_min": "1970-06-25 00:46:23.700524"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 636132,
+            "rehash_round": 2115,
+            "started_at": 2450565,
+            "user_id": 1057925
+          },
+          "index": 46,
+          "key": "s22:rg046",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 03:19:31.484523",
+          "started_at_min": "1970-06-25 02:03:00.097735"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 624757,
+            "rehash_round": 2115,
+            "started_at": 2448342,
+            "user_id": 925181
+          },
+          "index": 47,
+          "key": "s22:rg047",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 04:34:42.709955",
+          "started_at_min": "1970-06-25 03:19:31.484604"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 687310,
+            "rehash_round": 2115,
+            "started_at": 2466494,
+            "user_id": 804856
+          },
+          "index": 48,
+          "key": "s22:rg048",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 06:00:01.710491",
+          "started_at_min": "1970-06-25 04:34:42.715871"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 611040,
+            "rehash_round": 2115,
+            "started_at": 2460452,
+            "user_id": 811654
+          },
+          "index": 49,
+          "key": "s22:rg049",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 07:22:18.867398",
+          "started_at_min": "1970-06-25 06:00:01.711727"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 618798,
+            "rehash_round": 2115,
+            "started_at": 2458724,
+            "user_id": 802363
+          },
+          "index": 50,
+          "key": "s22:rg050",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 08:43:31.368003",
+          "started_at_min": "1970-06-25 07:22:18.876419"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 553915,
+            "rehash_round": 2115,
+            "started_at": 2454196,
+            "user_id": 782016
+          },
+          "index": 51,
+          "key": "s22:rg051",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 10:02:19.785407",
+          "started_at_min": "1970-06-25 08:43:31.369742"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 553011,
+            "rehash_round": 2115,
+            "started_at": 2446493,
+            "user_id": 782056
+          },
+          "index": 52,
+          "key": "s22:rg052",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 11:16:54.874428",
+          "started_at_min": "1970-06-25 10:02:19.787882"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 566049,
+            "rehash_round": 2115,
+            "started_at": 2449978,
+            "user_id": 770149
+          },
+          "index": 53,
+          "key": "s22:rg053",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 12:33:03.132669",
+          "started_at_min": "1970-06-25 11:16:54.881186"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 584348,
+            "rehash_round": 2115,
+            "started_at": 2447494,
+            "user_id": 839408
+          },
+          "index": 54,
+          "key": "s22:rg054",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 13:47:36.034077",
+          "started_at_min": "1970-06-25 12:33:03.141332"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 626209,
+            "rehash_round": 2115,
+            "started_at": 2452942,
+            "user_id": 847663
+          },
+          "index": 55,
+          "key": "s22:rg055",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 15:05:01.738086",
+          "started_at_min": "1970-06-25 13:47:36.039514"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 671752,
+            "rehash_round": 2115,
+            "started_at": 2455760,
+            "user_id": 894259
+          },
+          "index": 56,
+          "key": "s22:rg056",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 16:23:35.966584",
+          "started_at_min": "1970-06-25 15:05:01.740030"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 662621,
+            "rehash_round": 2115,
+            "started_at": 2467647,
+            "user_id": 837302
+          },
+          "index": 57,
+          "key": "s22:rg057",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 17:49:21.225490",
+          "started_at_min": "1970-06-25 16:23:35.971217"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 571468,
+            "rehash_round": 2115,
+            "started_at": 2488259,
+            "user_id": 894733
+          },
+          "index": 58,
+          "key": "s22:rg058",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 19:28:25.407184",
+          "started_at_min": "1970-06-25 17:49:21.229732"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 608259,
+            "rehash_round": 2115,
+            "started_at": 2486687,
+            "user_id": 1003620
+          },
+          "index": 59,
+          "key": "s22:rg059",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 21:06:41.274725",
+          "started_at_min": "1970-06-25 19:28:25.408137"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 614665,
+            "rehash_round": 2115,
+            "started_at": 2478122,
+            "user_id": 992266
+          },
+          "index": 60,
+          "key": "s22:rg060",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-25 22:40:28.638446",
+          "started_at_min": "1970-06-25 21:06:41.286595"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 665749,
+            "rehash_round": 2115,
+            "started_at": 2469790,
+            "user_id": 1025960
+          },
+          "index": 61,
+          "key": "s22:rg061",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 00:08:34.652973",
+          "started_at_min": "1970-06-25 22:40:28.648520"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 690940,
+            "rehash_round": 2115,
+            "started_at": 2456477,
+            "user_id": 1087370
+          },
+          "index": 62,
+          "key": "s22:rg062",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 01:28:06.906737",
+          "started_at_min": "1970-06-26 00:08:34.656772"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 636717,
+            "rehash_round": 2115,
+            "started_at": 2456973,
+            "user_id": 1030958
+          },
+          "index": 63,
+          "key": "s22:rg063",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 02:48:05.601260",
+          "started_at_min": "1970-06-26 01:28:06.909105"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 682466,
+            "rehash_round": 2115,
+            "started_at": 2455205,
+            "user_id": 953558
+          },
+          "index": 64,
+          "key": "s22:rg064",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 04:06:02.691070",
+          "started_at_min": "1970-06-26 02:48:05.601357"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 670652,
+            "rehash_round": 2115,
+            "started_at": 2478215,
+            "user_id": 908500
+          },
+          "index": 65,
+          "key": "s22:rg065",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 05:38:58.651798",
+          "started_at_min": "1970-06-26 04:06:02.692440"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 621197,
+            "rehash_round": 2115,
+            "started_at": 2477376,
+            "user_id": 831399
+          },
+          "index": 66,
+          "key": "s22:rg066",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 07:10:34.359200",
+          "started_at_min": "1970-06-26 05:38:58.673294"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 627103,
+            "rehash_round": 2115,
+            "started_at": 2471855,
+            "user_id": 881124
+          },
+          "index": 67,
+          "key": "s22:rg067",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 08:39:47.836648",
+          "started_at_min": "1970-06-26 07:10:34.365398"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 646016,
+            "rehash_round": 2115,
+            "started_at": 2474428,
+            "user_id": 936552
+          },
+          "index": 68,
+          "key": "s22:rg068",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 10:10:05.293195",
+          "started_at_min": "1970-06-26 08:39:47.836650"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 686716,
+            "rehash_round": 2115,
+            "started_at": 2458183,
+            "user_id": 881191
+          },
+          "index": 69,
+          "key": "s22:rg069",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 11:30:13.785934",
+          "started_at_min": "1970-06-26 10:10:05.297604"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 672015,
+            "rehash_round": 2115,
+            "started_at": 2526064,
+            "user_id": 1119845
+          },
+          "index": 70,
+          "key": "s22:rg070",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 13:33:31.718654",
+          "started_at_min": "1970-06-26 11:30:13.797609"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 676764,
+            "rehash_round": 2115,
+            "started_at": 2472124,
+            "user_id": 888895
+          },
+          "index": 71,
+          "key": "s22:rg071",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 15:02:57.484579",
+          "started_at_min": "1970-06-26 13:33:31.718803"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 683732,
+            "rehash_round": 2115,
+            "started_at": 2434388,
+            "user_id": 805956
+          },
+          "index": 72,
+          "key": "s22:rg072",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 16:08:39.645382",
+          "started_at_min": "1970-06-26 15:02:57.491172"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 627174,
+            "rehash_round": 2115,
+            "started_at": 2438809,
+            "user_id": 813538
+          },
+          "index": 73,
+          "key": "s22:rg073",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 17:17:35.982269",
+          "started_at_min": "1970-06-26 16:08:39.646072"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 650807,
+            "rehash_round": 2115,
+            "started_at": 2449253,
+            "user_id": 839333
+          },
+          "index": 74,
+          "key": "s22:rg074",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 18:33:49.955347",
+          "started_at_min": "1970-06-26 17:17:35.985479"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 682013,
+            "rehash_round": 2115,
+            "started_at": 2456523,
+            "user_id": 909609
+          },
+          "index": 75,
+          "key": "s22:rg075",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 19:53:49.777540",
+          "started_at_min": "1970-06-26 18:33:49.960996"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 738544,
+            "rehash_round": 2115,
+            "started_at": 2443577,
+            "user_id": 1014985
+          },
+          "index": 76,
+          "key": "s22:rg076",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 21:05:45.060654",
+          "started_at_min": "1970-06-26 19:53:49.778223"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 762060,
+            "rehash_round": 2115,
+            "started_at": 2443250,
+            "user_id": 1074575
+          },
+          "index": 77,
+          "key": "s22:rg077",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 22:18:08.269922",
+          "started_at_min": "1970-06-26 21:05:45.066617"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 748085,
+            "rehash_round": 2115,
+            "started_at": 2435933,
+            "user_id": 983282
+          },
+          "index": 78,
+          "key": "s22:rg078",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-26 23:26:18.267877",
+          "started_at_min": "1970-06-26 22:18:08.270617"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 742088,
+            "rehash_round": 2115,
+            "started_at": 2437614,
+            "user_id": 1016784
+          },
+          "index": 79,
+          "key": "s22:rg079",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 00:34:26.100441",
+          "started_at_min": "1970-06-26 23:26:18.271025"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 771135,
+            "rehash_round": 2115,
+            "started_at": 2434612,
+            "user_id": 1051046
+          },
+          "index": 80,
+          "key": "s22:rg080",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 01:41:11.106506",
+          "started_at_min": "1970-06-27 00:34:26.102864"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 764423,
+            "rehash_round": 2115,
+            "started_at": 2432439,
+            "user_id": 1025842
+          },
+          "index": 81,
+          "key": "s22:rg081",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 02:46:20.043825",
+          "started_at_min": "1970-06-27 01:41:11.108476"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 712656,
+            "rehash_round": 2115,
+            "started_at": 2436842,
+            "user_id": 1000139
+          },
+          "index": 82,
+          "key": "s22:rg082",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 03:54:17.201744",
+          "started_at_min": "1970-06-27 02:46:20.051136"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 714298,
+            "rehash_round": 2115,
+            "started_at": 2440408,
+            "user_id": 987057
+          },
+          "index": 83,
+          "key": "s22:rg083",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 05:04:22.664218",
+          "started_at_min": "1970-06-27 03:54:17.202640"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 690179,
+            "rehash_round": 2115,
+            "started_at": 2473284,
+            "user_id": 912390
+          },
+          "index": 84,
+          "key": "s22:rg084",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 06:34:00.630828",
+          "started_at_min": "1970-06-27 05:04:22.664880"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 679201,
+            "rehash_round": 2115,
+            "started_at": 2469907,
+            "user_id": 838016
+          },
+          "index": 85,
+          "key": "s22:rg085",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 07:59:51.119456",
+          "started_at_min": "1970-06-27 06:34:00.657451"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 619309,
+            "rehash_round": 2115,
+            "started_at": 2459704,
+            "user_id": 839689
+          },
+          "index": 86,
+          "key": "s22:rg086",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 09:21:58.971840",
+          "started_at_min": "1970-06-27 07:59:51.121412"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 694183,
+            "rehash_round": 2115,
+            "started_at": 2499330,
+            "user_id": 937699
+          },
+          "index": 87,
+          "key": "s22:rg087",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 10:42:52.796150",
+          "started_at_min": "1970-06-27 09:21:58.973343"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 603780,
+            "rehash_round": 2115,
+            "started_at": 2455156,
+            "user_id": 841121
+          },
+          "index": 88,
+          "key": "s22:rg088",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 12:00:42.171831",
+          "started_at_min": "1970-06-27 10:42:52.797268"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 705689,
+            "rehash_round": 2115,
+            "started_at": 2448695,
+            "user_id": 906176
+          },
+          "index": 89,
+          "key": "s22:rg089",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 13:16:43.597129",
+          "started_at_min": "1970-06-27 12:00:42.176355"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 704089,
+            "rehash_round": 2115,
+            "started_at": 2477034,
+            "user_id": 860721
+          },
+          "index": 90,
+          "key": "s22:rg090",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 14:28:01.401298",
+          "started_at_min": "1970-06-27 13:16:43.601570"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 622795,
+            "rehash_round": 2115,
+            "started_at": 2444190,
+            "user_id": 834475
+          },
+          "index": 91,
+          "key": "s22:rg091",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 15:40:08.834809",
+          "started_at_min": "1970-06-27 14:28:01.401893"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 623227,
+            "rehash_round": 2115,
+            "started_at": 2447876,
+            "user_id": 811228
+          },
+          "index": 92,
+          "key": "s22:rg092",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 16:55:21.163318",
+          "started_at_min": "1970-06-27 15:40:08.836029"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 735999,
+            "rehash_round": 2115,
+            "started_at": 2475386,
+            "user_id": 1024101
+          },
+          "index": 93,
+          "key": "s22:rg093",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 18:24:53.102663",
+          "started_at_min": "1970-06-27 16:55:21.163549"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 771013,
+            "rehash_round": 2115,
+            "started_at": 2483989,
+            "user_id": 1092958
+          },
+          "index": 94,
+          "key": "s22:rg094",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 19:59:48.219517",
+          "started_at_min": "1970-06-27 18:24:53.103967"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 777372,
+            "rehash_round": 2115,
+            "started_at": 2487444,
+            "user_id": 1068098
+          },
+          "index": 95,
+          "key": "s22:rg095",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 21:38:52.808785",
+          "started_at_min": "1970-06-27 19:59:48.222118"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 683848,
+            "rehash_round": 2115,
+            "started_at": 2494537,
+            "user_id": 940565
+          },
+          "index": 96,
+          "key": "s22:rg096",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-27 23:22:25.175218",
+          "started_at_min": "1970-06-27 21:38:52.812263"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 780649,
+            "rehash_round": 2115,
+            "started_at": 2471941,
+            "user_id": 1077608
+          },
+          "index": 97,
+          "key": "s22:rg097",
+          "num_rows": 1001472,
+          "rehash_round_max": 3,
+          "rehash_round_min": 3,
+          "shard": 22,
+          "started_at_max": "1970-06-28 00:51:44.738972",
+          "started_at_min": "1970-06-27 23:22:25.181139"
+        }
+      ],
+      "rows_in_interior_row_groups_lower_bound": 159233959,
+      "rows_in_overlapping_row_groups_upper_bound": 161236903,
+      "shards": [
+        {
+          "lfs_sha256": "e702845abe2def09bda2afa4a2de2ede9d94f5f0c88415bdae1a7401c861de73",
+          "num_row_groups": 136,
+          "path": "data/trace/train-00021-of-00045.parquet",
+          "shard": 21,
+          "size_bytes": 2037966285,
+          "url": "https://huggingface.co/datasets/harvardMadsys/chutes_metadata/resolve/85722e694bf7bb8a5a5ccdf70424fa5998372467/data/trace/train-00021-of-00045.parquet?download=true"
+        },
+        {
+          "lfs_sha256": "59ced447000490de50c10b0c935a190b2edebead37e5b9c025dcf763c81c6531",
+          "num_row_groups": 136,
+          "path": "data/trace/train-00022-of-00045.parquet",
+          "shard": 22,
+          "size_bytes": 2069684575,
+          "url": "https://huggingface.co/datasets/harvardMadsys/chutes_metadata/resolve/85722e694bf7bb8a5a5ccdf70424fa5998372467/data/trace/train-00022-of-00045.parquet?download=true"
+        }
+      ],
+      "transfer_budget_bytes": 950000000,
+      "window_end_exclusive": "1970-06-28 00:00:00",
+      "window_minutes": 10080,
+      "window_start_inclusive": "1970-06-21 00:00:00"
+    },
+    "4": {
+      "boundary_row_groups": [
+        "s34:rg066",
+        "s35:rg040"
+      ],
+      "exact_compressed_bytes_by_field": {
+        "chute_id": 55630194,
+        "rehash_round": 234765,
+        "started_at": 275260512,
+        "user_id": 100067388
+      },
+      "exact_compressed_bytes_total": 431192859,
+      "expected_http_bytes_high": 553926860,
+      "machine_wide_interrupt_bytes": 650000000,
+      "predicate": "started_at >= window_start AND started_at < window_end AND rehash_round = r",
+      "rehash_round": 4,
+      "reserved_baseline_not_acquired": [
+        "1970-08-23 00:00:00",
+        "1970-09-20 00:00:00"
+      ],
+      "row_group_count": 111,
+      "row_group_ranges": {
+        "34": "66-135",
+        "35": "0-40"
+      },
+      "row_groups": [
+        {
+          "compressed_bytes": {
+            "chute_id": 578832,
+            "rehash_round": 2115,
+            "started_at": 2497755,
+            "user_id": 985524
+          },
+          "index": 66,
+          "key": "s34:rg066",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 00:50:58.757631",
+          "started_at_min": "1970-09-19 23:08:40.635733"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 549878,
+            "rehash_round": 2115,
+            "started_at": 2480747,
+            "user_id": 959148
+          },
+          "index": 67,
+          "key": "s34:rg067",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 02:25:28.911397",
+          "started_at_min": "1970-09-20 00:50:58.760265"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 548476,
+            "rehash_round": 2115,
+            "started_at": 2478344,
+            "user_id": 932191
+          },
+          "index": 68,
+          "key": "s34:rg068",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 03:58:45.696717",
+          "started_at_min": "1970-09-20 02:25:28.911984"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 531953,
+            "rehash_round": 2115,
+            "started_at": 2479981,
+            "user_id": 874716
+          },
+          "index": 69,
+          "key": "s34:rg069",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 05:33:17.808933",
+          "started_at_min": "1970-09-20 03:58:45.700782"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 534765,
+            "rehash_round": 2115,
+            "started_at": 2478267,
+            "user_id": 835877
+          },
+          "index": 70,
+          "key": "s34:rg070",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 07:06:21.616870",
+          "started_at_min": "1970-09-20 05:33:17.812805"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 520269,
+            "rehash_round": 2115,
+            "started_at": 2486808,
+            "user_id": 854188
+          },
+          "index": 71,
+          "key": "s34:rg071",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 08:42:23.889877",
+          "started_at_min": "1970-09-20 07:06:21.618436"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 531950,
+            "rehash_round": 2115,
+            "started_at": 2471964,
+            "user_id": 906779
+          },
+          "index": 72,
+          "key": "s34:rg072",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 10:11:50.849294",
+          "started_at_min": "1970-09-20 08:42:23.893051"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 514807,
+            "rehash_round": 2115,
+            "started_at": 2463708,
+            "user_id": 873400
+          },
+          "index": 73,
+          "key": "s34:rg073",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 11:36:48.652458",
+          "started_at_min": "1970-09-20 10:11:50.850221"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 504868,
+            "rehash_round": 2115,
+            "started_at": 2449483,
+            "user_id": 870352
+          },
+          "index": 74,
+          "key": "s34:rg074",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 12:52:46.843806",
+          "started_at_min": "1970-09-20 11:36:48.656277"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 495401,
+            "rehash_round": 2115,
+            "started_at": 2454010,
+            "user_id": 831344
+          },
+          "index": 75,
+          "key": "s34:rg075",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 14:10:18.411461",
+          "started_at_min": "1970-09-20 12:52:46.853022"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 491193,
+            "rehash_round": 2115,
+            "started_at": 2449773,
+            "user_id": 824272
+          },
+          "index": 76,
+          "key": "s34:rg076",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 15:26:18.895976",
+          "started_at_min": "1970-09-20 14:10:18.412895"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 498602,
+            "rehash_round": 2115,
+            "started_at": 2450782,
+            "user_id": 914632
+          },
+          "index": 77,
+          "key": "s34:rg077",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 16:43:07.565449",
+          "started_at_min": "1970-09-20 15:26:18.896637"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 496227,
+            "rehash_round": 2115,
+            "started_at": 2510364,
+            "user_id": 889274
+          },
+          "index": 78,
+          "key": "s34:rg078",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 18:07:22.398980",
+          "started_at_min": "1970-09-20 16:43:07.566975"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 502323,
+            "rehash_round": 2115,
+            "started_at": 2477390,
+            "user_id": 899948
+          },
+          "index": 79,
+          "key": "s34:rg079",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 19:39:37.877766",
+          "started_at_min": "1970-09-20 18:07:22.414146"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 520335,
+            "rehash_round": 2115,
+            "started_at": 2476579,
+            "user_id": 980814
+          },
+          "index": 80,
+          "key": "s34:rg080",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 21:12:09.917975",
+          "started_at_min": "1970-09-20 19:39:37.880763"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 520970,
+            "rehash_round": 2115,
+            "started_at": 2478974,
+            "user_id": 984815
+          },
+          "index": 81,
+          "key": "s34:rg081",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-20 22:45:54.585230",
+          "started_at_min": "1970-09-20 21:12:09.920318"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 516758,
+            "rehash_round": 2115,
+            "started_at": 2480532,
+            "user_id": 984870
+          },
+          "index": 82,
+          "key": "s34:rg082",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 00:20:01.172659",
+          "started_at_min": "1970-09-20 22:45:54.597385"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 526453,
+            "rehash_round": 2115,
+            "started_at": 2473605,
+            "user_id": 942715
+          },
+          "index": 83,
+          "key": "s34:rg083",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 01:49:00.104011",
+          "started_at_min": "1970-09-21 00:20:01.174713"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 530265,
+            "rehash_round": 2115,
+            "started_at": 2468846,
+            "user_id": 953475
+          },
+          "index": 84,
+          "key": "s34:rg084",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 03:16:09.306690",
+          "started_at_min": "1970-09-21 01:49:00.110192"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 517205,
+            "rehash_round": 2115,
+            "started_at": 2468720,
+            "user_id": 910318
+          },
+          "index": 85,
+          "key": "s34:rg085",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 04:43:11.879786",
+          "started_at_min": "1970-09-21 03:16:09.312278"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 486143,
+            "rehash_round": 2115,
+            "started_at": 2461209,
+            "user_id": 858147
+          },
+          "index": 86,
+          "key": "s34:rg086",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 06:07:10.780070",
+          "started_at_min": "1970-09-21 04:43:11.881664"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 470982,
+            "rehash_round": 2115,
+            "started_at": 2458993,
+            "user_id": 832971
+          },
+          "index": 87,
+          "key": "s34:rg087",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 07:28:53.330717",
+          "started_at_min": "1970-09-21 06:07:10.784604"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 495288,
+            "rehash_round": 2115,
+            "started_at": 2481432,
+            "user_id": 816026
+          },
+          "index": 88,
+          "key": "s34:rg088",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 09:03:29.713287",
+          "started_at_min": "1970-09-21 07:28:53.333427"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 492103,
+            "rehash_round": 2115,
+            "started_at": 2472049,
+            "user_id": 823675
+          },
+          "index": 89,
+          "key": "s34:rg089",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 10:33:37.742921",
+          "started_at_min": "1970-09-21 09:03:29.724573"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 495032,
+            "rehash_round": 2115,
+            "started_at": 2466135,
+            "user_id": 830277
+          },
+          "index": 90,
+          "key": "s34:rg090",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 11:58:51.645767",
+          "started_at_min": "1970-09-21 10:33:37.758473"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 497728,
+            "rehash_round": 2115,
+            "started_at": 2461158,
+            "user_id": 834718
+          },
+          "index": 91,
+          "key": "s34:rg091",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 13:16:27.710683",
+          "started_at_min": "1970-09-21 11:58:51.646380"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 484219,
+            "rehash_round": 2115,
+            "started_at": 2450063,
+            "user_id": 839399
+          },
+          "index": 92,
+          "key": "s34:rg092",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 14:32:51.531266",
+          "started_at_min": "1970-09-21 13:16:27.718922"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 478719,
+            "rehash_round": 2115,
+            "started_at": 2457031,
+            "user_id": 816644
+          },
+          "index": 93,
+          "key": "s34:rg093",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 15:50:42.132507",
+          "started_at_min": "1970-09-21 14:32:51.540247"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 481909,
+            "rehash_round": 2115,
+            "started_at": 2462439,
+            "user_id": 870916
+          },
+          "index": 94,
+          "key": "s34:rg094",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 17:13:37.094243",
+          "started_at_min": "1970-09-21 15:50:42.133217"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 491465,
+            "rehash_round": 2115,
+            "started_at": 2464895,
+            "user_id": 874675
+          },
+          "index": 95,
+          "key": "s34:rg095",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 18:39:05.283457",
+          "started_at_min": "1970-09-21 17:13:37.098812"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 498784,
+            "rehash_round": 2115,
+            "started_at": 2472580,
+            "user_id": 872139
+          },
+          "index": 96,
+          "key": "s34:rg096",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 20:09:20.349271",
+          "started_at_min": "1970-09-21 18:39:05.286917"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 522303,
+            "rehash_round": 2115,
+            "started_at": 2474331,
+            "user_id": 997808
+          },
+          "index": 97,
+          "key": "s34:rg097",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 21:41:12.517328",
+          "started_at_min": "1970-09-21 20:09:20.353445"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 524440,
+            "rehash_round": 2115,
+            "started_at": 2481982,
+            "user_id": 918324
+          },
+          "index": 98,
+          "key": "s34:rg098",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-21 23:17:08.477892",
+          "started_at_min": "1970-09-21 21:41:12.522047"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 510981,
+            "rehash_round": 2115,
+            "started_at": 2489268,
+            "user_id": 934354
+          },
+          "index": 99,
+          "key": "s34:rg099",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-22 00:56:59.029844",
+          "started_at_min": "1970-09-21 23:17:08.477918"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 513523,
+            "rehash_round": 2115,
+            "started_at": 2489004,
+            "user_id": 881679
+          },
+          "index": 100,
+          "key": "s34:rg100",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-22 02:36:50.409588",
+          "started_at_min": "1970-09-22 00:56:59.039197"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 499515,
+            "rehash_round": 2115,
+            "started_at": 2486845,
+            "user_id": 915253
+          },
+          "index": 101,
+          "key": "s34:rg101",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-22 04:15:57.114781",
+          "started_at_min": "1970-09-22 02:36:50.411158"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 511427,
+            "rehash_round": 2115,
+            "started_at": 2536742,
+            "user_id": 952945
+          },
+          "index": 102,
+          "key": "s34:rg102",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-22 05:52:20.897793",
+          "started_at_min": "1970-09-22 04:15:57.117071"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 502556,
+            "rehash_round": 2115,
+            "started_at": 2539618,
+            "user_id": 870987
+          },
+          "index": 103,
+          "key": "s34:rg103",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-22 07:30:51.036535",
+          "started_at_min": "1970-09-22 05:52:20.901874"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 510797,
+            "rehash_round": 2115,
+            "started_at": 2490149,
+            "user_id": 886442
+          },
+          "index": 104,
+          "key": "s34:rg104",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-22 09:10:45.329702",
+          "started_at_min": "1970-09-22 07:30:51.038086"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 497344,
+            "rehash_round": 2115,
+            "started_at": 2488527,
+            "user_id": 911466
+          },
+          "index": 105,
+          "key": "s34:rg105",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-22 10:49:56.337346",
+          "started_at_min": "1970-09-22 09:10:45.329765"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 490203,
+            "rehash_round": 2115,
+            "started_at": 2476865,
+            "user_id": 926540
+          },
+          "index": 106,
+          "key": "s34:rg106",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-22 12:22:42.755588",
+          "started_at_min": "1970-09-22 10:49:56.368107"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 485089,
+            "rehash_round": 2115,
+            "started_at": 2472310,
+            "user_id": 910921
+          },
+          "index": 107,
+          "key": "s34:rg107",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-22 13:52:17.028121",
+          "started_at_min": "1970-09-22 12:22:42.758194"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 482863,
+            "rehash_round": 2115,
+            "started_at": 2474808,
+            "user_id": 867402
+          },
+          "index": 108,
+          "key": "s34:rg108",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-22 15:23:45.839202",
+          "started_at_min": "1970-09-22 13:52:17.030241"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 479105,
+            "rehash_round": 2115,
+            "started_at": 2481260,
+            "user_id": 884350
+          },
+          "index": 109,
+          "key": "s34:rg109",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-22 16:59:00.521194",
+          "started_at_min": "1970-09-22 15:23:45.852361"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 484731,
+            "rehash_round": 2115,
+            "started_at": 2495535,
+            "user_id": 918199
+          },
+          "index": 110,
+          "key": "s34:rg110",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-22 18:42:31.667423",
+          "started_at_min": "1970-09-22 16:59:00.537615"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 495895,
+            "rehash_round": 2115,
+            "started_at": 2503760,
+            "user_id": 903375
+          },
+          "index": 111,
+          "key": "s34:rg111",
+          "num_rows": 1001264,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-22 20:32:23.011548",
+          "started_at_min": "1970-09-22 18:42:31.668708"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 511456,
+            "rehash_round": 2115,
+            "started_at": 2501317,
+            "user_id": 910394
+          },
+          "index": 112,
+          "key": "s34:rg112",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-22 22:20:26.393188",
+          "started_at_min": "1970-09-22 20:32:23.011943"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 518105,
+            "rehash_round": 2115,
+            "started_at": 2514763,
+            "user_id": 1026026
+          },
+          "index": 113,
+          "key": "s34:rg113",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 00:16:28.728142",
+          "started_at_min": "1970-09-22 22:20:26.407391"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 509759,
+            "rehash_round": 2115,
+            "started_at": 2524915,
+            "user_id": 963529
+          },
+          "index": 114,
+          "key": "s34:rg114",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 02:18:30.725382",
+          "started_at_min": "1970-09-23 00:16:28.731635"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 502317,
+            "rehash_round": 2115,
+            "started_at": 2504437,
+            "user_id": 946742
+          },
+          "index": 115,
+          "key": "s34:rg115",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 04:08:07.879421",
+          "started_at_min": "1970-09-23 02:18:30.736883"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 497174,
+            "rehash_round": 2115,
+            "started_at": 2497743,
+            "user_id": 972746
+          },
+          "index": 116,
+          "key": "s34:rg116",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 05:53:33.038330",
+          "started_at_min": "1970-09-23 04:08:07.881942"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 490772,
+            "rehash_round": 2115,
+            "started_at": 2495725,
+            "user_id": 851739
+          },
+          "index": 117,
+          "key": "s34:rg117",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 07:37:37.753432",
+          "started_at_min": "1970-09-23 05:53:33.041655"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 509082,
+            "rehash_round": 2115,
+            "started_at": 2539041,
+            "user_id": 920853
+          },
+          "index": 118,
+          "key": "s34:rg118",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 09:15:29.058720",
+          "started_at_min": "1970-09-23 07:37:37.755139"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 499418,
+            "rehash_round": 2115,
+            "started_at": 2485833,
+            "user_id": 898267
+          },
+          "index": 119,
+          "key": "s34:rg119",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 10:53:25.130894",
+          "started_at_min": "1970-09-23 09:15:29.060081"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 491925,
+            "rehash_round": 2115,
+            "started_at": 2480906,
+            "user_id": 840742
+          },
+          "index": 120,
+          "key": "s34:rg120",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 12:22:46.249961",
+          "started_at_min": "1970-09-23 10:53:25.133971"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 486469,
+            "rehash_round": 2115,
+            "started_at": 2457786,
+            "user_id": 820926
+          },
+          "index": 121,
+          "key": "s34:rg121",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 13:43:01.723234",
+          "started_at_min": "1970-09-23 12:22:46.262288"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 487415,
+            "rehash_round": 2115,
+            "started_at": 2452541,
+            "user_id": 845576
+          },
+          "index": 122,
+          "key": "s34:rg122",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 15:01:06.724575",
+          "started_at_min": "1970-09-23 13:43:01.727846"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 488429,
+            "rehash_round": 2115,
+            "started_at": 2458240,
+            "user_id": 885625
+          },
+          "index": 123,
+          "key": "s34:rg123",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 16:22:23.571509",
+          "started_at_min": "1970-09-23 15:01:06.727194"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 491909,
+            "rehash_round": 2115,
+            "started_at": 2469195,
+            "user_id": 864162
+          },
+          "index": 124,
+          "key": "s34:rg124",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 17:46:07.777361",
+          "started_at_min": "1970-09-23 16:22:23.574860"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 491741,
+            "rehash_round": 2115,
+            "started_at": 2467709,
+            "user_id": 949889
+          },
+          "index": 125,
+          "key": "s34:rg125",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 19:12:49.984963",
+          "started_at_min": "1970-09-23 17:46:07.786624"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 515869,
+            "rehash_round": 2115,
+            "started_at": 2471640,
+            "user_id": 963560
+          },
+          "index": 126,
+          "key": "s34:rg126",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 20:41:52.703875",
+          "started_at_min": "1970-09-23 19:12:49.992584"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 525198,
+            "rehash_round": 2115,
+            "started_at": 2473592,
+            "user_id": 930882
+          },
+          "index": 127,
+          "key": "s34:rg127",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 22:12:46.765972",
+          "started_at_min": "1970-09-23 20:41:52.714171"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 523543,
+            "rehash_round": 2115,
+            "started_at": 2478546,
+            "user_id": 1007726
+          },
+          "index": 128,
+          "key": "s34:rg128",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-23 23:46:24.366612",
+          "started_at_min": "1970-09-23 22:12:46.767616"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 513958,
+            "rehash_round": 2115,
+            "started_at": 2482985,
+            "user_id": 979934
+          },
+          "index": 129,
+          "key": "s34:rg129",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-24 01:22:52.680665",
+          "started_at_min": "1970-09-23 23:46:24.374880"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 508761,
+            "rehash_round": 2115,
+            "started_at": 2482859,
+            "user_id": 922526
+          },
+          "index": 130,
+          "key": "s34:rg130",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-24 02:59:01.433465",
+          "started_at_min": "1970-09-24 01:22:52.687550"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 500190,
+            "rehash_round": 2115,
+            "started_at": 2483675,
+            "user_id": 888370
+          },
+          "index": 131,
+          "key": "s34:rg131",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-24 04:35:41.329354",
+          "started_at_min": "1970-09-24 02:59:01.441766"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 499025,
+            "rehash_round": 2115,
+            "started_at": 2485277,
+            "user_id": 928190
+          },
+          "index": 132,
+          "key": "s34:rg132",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-24 06:13:04.205338",
+          "started_at_min": "1970-09-24 04:35:41.329711"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 494684,
+            "rehash_round": 2115,
+            "started_at": 2480624,
+            "user_id": 904868
+          },
+          "index": 133,
+          "key": "s34:rg133",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-24 07:47:50.136241",
+          "started_at_min": "1970-09-24 06:13:04.225589"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 493482,
+            "rehash_round": 2115,
+            "started_at": 2480540,
+            "user_id": 915437
+          },
+          "index": 134,
+          "key": "s34:rg134",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-24 09:20:01.957508",
+          "started_at_min": "1970-09-24 07:47:50.139568"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 492093,
+            "rehash_round": 2115,
+            "started_at": 2487354,
+            "user_id": 933893
+          },
+          "index": 135,
+          "key": "s34:rg135",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 34,
+          "started_at_max": "1970-09-24 10:47:28.578864",
+          "started_at_min": "1970-09-24 09:20:01.958050"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 487200,
+            "rehash_round": 2115,
+            "started_at": 2462415,
+            "user_id": 868025
+          },
+          "index": 0,
+          "key": "s35:rg000",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-24 12:10:56.892617",
+          "started_at_min": "1970-09-24 10:47:28.590090"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 488102,
+            "rehash_round": 2115,
+            "started_at": 2452050,
+            "user_id": 916780
+          },
+          "index": 1,
+          "key": "s35:rg001",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-24 13:28:53.857196",
+          "started_at_min": "1970-09-24 12:10:56.892666"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 485101,
+            "rehash_round": 2115,
+            "started_at": 2451123,
+            "user_id": 899017
+          },
+          "index": 2,
+          "key": "s35:rg002",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-24 14:44:38.609728",
+          "started_at_min": "1970-09-24 13:28:53.865818"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 485146,
+            "rehash_round": 2115,
+            "started_at": 2452004,
+            "user_id": 849156
+          },
+          "index": 3,
+          "key": "s35:rg003",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-24 16:01:09.739864",
+          "started_at_min": "1970-09-24 14:44:38.615991"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 488556,
+            "rehash_round": 2115,
+            "started_at": 2456534,
+            "user_id": 870791
+          },
+          "index": 4,
+          "key": "s35:rg004",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-24 17:21:35.661113",
+          "started_at_min": "1970-09-24 16:01:09.747594"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 493092,
+            "rehash_round": 2115,
+            "started_at": 2517048,
+            "user_id": 914259
+          },
+          "index": 5,
+          "key": "s35:rg005",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-24 18:45:31.290987",
+          "started_at_min": "1970-09-24 17:21:35.667868"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 491006,
+            "rehash_round": 2115,
+            "started_at": 2467393,
+            "user_id": 864596
+          },
+          "index": 6,
+          "key": "s35:rg006",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-24 20:12:30.809920",
+          "started_at_min": "1970-09-24 18:45:31.292684"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 516578,
+            "rehash_round": 2115,
+            "started_at": 2470604,
+            "user_id": 987234
+          },
+          "index": 7,
+          "key": "s35:rg007",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-24 21:40:47.127124",
+          "started_at_min": "1970-09-24 20:12:30.820838"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 519859,
+            "rehash_round": 2115,
+            "started_at": 2479391,
+            "user_id": 928154
+          },
+          "index": 8,
+          "key": "s35:rg008",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-24 23:14:52.287702",
+          "started_at_min": "1970-09-24 21:40:47.128433"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 507302,
+            "rehash_round": 2115,
+            "started_at": 2486399,
+            "user_id": 1006074
+          },
+          "index": 9,
+          "key": "s35:rg009",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 00:53:40.656325",
+          "started_at_min": "1970-09-24 23:14:52.288631"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 500302,
+            "rehash_round": 2115,
+            "started_at": 2491505,
+            "user_id": 915019
+          },
+          "index": 10,
+          "key": "s35:rg010",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 02:35:11.400091",
+          "started_at_min": "1970-09-25 00:53:40.671517"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 494364,
+            "rehash_round": 2115,
+            "started_at": 2489073,
+            "user_id": 930137
+          },
+          "index": 11,
+          "key": "s35:rg011",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 04:15:26.759120",
+          "started_at_min": "1970-09-25 02:35:11.400869"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 492763,
+            "rehash_round": 2115,
+            "started_at": 2491097,
+            "user_id": 909499
+          },
+          "index": 12,
+          "key": "s35:rg012",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 05:56:40.486285",
+          "started_at_min": "1970-09-25 04:15:26.762104"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 487232,
+            "rehash_round": 2115,
+            "started_at": 2486717,
+            "user_id": 874729
+          },
+          "index": 13,
+          "key": "s35:rg013",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 07:35:16.512458",
+          "started_at_min": "1970-09-25 05:56:40.488100"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 493153,
+            "rehash_round": 2115,
+            "started_at": 2480643,
+            "user_id": 932292
+          },
+          "index": 14,
+          "key": "s35:rg014",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 09:09:39.046688",
+          "started_at_min": "1970-09-25 07:35:16.524160"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 493701,
+            "rehash_round": 2115,
+            "started_at": 2478870,
+            "user_id": 843194
+          },
+          "index": 15,
+          "key": "s35:rg015",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 10:43:55.087375",
+          "started_at_min": "1970-09-25 09:09:39.051417"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 483737,
+            "rehash_round": 2115,
+            "started_at": 2465265,
+            "user_id": 837165
+          },
+          "index": 16,
+          "key": "s35:rg016",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 12:09:27.096944",
+          "started_at_min": "1970-09-25 10:43:55.088788"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 478137,
+            "rehash_round": 2115,
+            "started_at": 2513112,
+            "user_id": 830662
+          },
+          "index": 17,
+          "key": "s35:rg017",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 13:32:07.270368",
+          "started_at_min": "1970-09-25 12:09:27.107240"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 470942,
+            "rehash_round": 2115,
+            "started_at": 2460709,
+            "user_id": 804296
+          },
+          "index": 18,
+          "key": "s35:rg018",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 14:54:46.148451",
+          "started_at_min": "1970-09-25 13:32:07.271161"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 475649,
+            "rehash_round": 2115,
+            "started_at": 2463106,
+            "user_id": 824671
+          },
+          "index": 19,
+          "key": "s35:rg019",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 16:18:37.738263",
+          "started_at_min": "1970-09-25 14:54:46.164441"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 488750,
+            "rehash_round": 2115,
+            "started_at": 2468791,
+            "user_id": 908050
+          },
+          "index": 20,
+          "key": "s35:rg020",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 17:45:55.907769",
+          "started_at_min": "1970-09-25 16:18:37.751063"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 488540,
+            "rehash_round": 2115,
+            "started_at": 2472520,
+            "user_id": 922001
+          },
+          "index": 21,
+          "key": "s35:rg021",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 19:16:14.695570",
+          "started_at_min": "1970-09-25 17:45:55.909640"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 510581,
+            "rehash_round": 2115,
+            "started_at": 2475051,
+            "user_id": 942443
+          },
+          "index": 22,
+          "key": "s35:rg022",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 20:47:43.896922",
+          "started_at_min": "1970-09-25 19:16:14.698916"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 525358,
+            "rehash_round": 2115,
+            "started_at": 2484925,
+            "user_id": 971034
+          },
+          "index": 23,
+          "key": "s35:rg023",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-25 22:24:47.448334",
+          "started_at_min": "1970-09-25 20:47:43.903757"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 518796,
+            "rehash_round": 2115,
+            "started_at": 2489130,
+            "user_id": 947312
+          },
+          "index": 24,
+          "key": "s35:rg024",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 00:04:33.475369",
+          "started_at_min": "1970-09-25 22:24:47.448349"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 509013,
+            "rehash_round": 2115,
+            "started_at": 2499975,
+            "user_id": 945310
+          },
+          "index": 25,
+          "key": "s35:rg025",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 01:45:37.622316",
+          "started_at_min": "1970-09-26 00:04:33.489553"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 503732,
+            "rehash_round": 2115,
+            "started_at": 2492885,
+            "user_id": 936976
+          },
+          "index": 26,
+          "key": "s35:rg026",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 03:28:24.621793",
+          "started_at_min": "1970-09-26 01:45:37.631297"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 498893,
+            "rehash_round": 2115,
+            "started_at": 2494106,
+            "user_id": 877753
+          },
+          "index": 27,
+          "key": "s35:rg027",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 05:11:12.685450",
+          "started_at_min": "1970-09-26 03:28:24.625278"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 493781,
+            "rehash_round": 2115,
+            "started_at": 2496174,
+            "user_id": 924568
+          },
+          "index": 28,
+          "key": "s35:rg028",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 06:55:46.684006",
+          "started_at_min": "1970-09-26 05:11:12.687269"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 488137,
+            "rehash_round": 2115,
+            "started_at": 2507011,
+            "user_id": 789879
+          },
+          "index": 29,
+          "key": "s35:rg029",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 08:46:55.650158",
+          "started_at_min": "1970-09-26 06:55:46.685224"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 491401,
+            "rehash_round": 2115,
+            "started_at": 2485330,
+            "user_id": 827201
+          },
+          "index": 30,
+          "key": "s35:rg030",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 10:24:22.905464",
+          "started_at_min": "1970-09-26 08:46:55.662407"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 497104,
+            "rehash_round": 2115,
+            "started_at": 2471805,
+            "user_id": 912275
+          },
+          "index": 31,
+          "key": "s35:rg031",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 11:53:47.984791",
+          "started_at_min": "1970-09-26 10:24:22.905749"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 489921,
+            "rehash_round": 2115,
+            "started_at": 2464243,
+            "user_id": 811893
+          },
+          "index": 32,
+          "key": "s35:rg032",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 13:18:35.231797",
+          "started_at_min": "1970-09-26 11:53:47.985178"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 482728,
+            "rehash_round": 2115,
+            "started_at": 2457859,
+            "user_id": 900957
+          },
+          "index": 33,
+          "key": "s35:rg033",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 14:40:00.568263",
+          "started_at_min": "1970-09-26 13:18:35.234944"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 473306,
+            "rehash_round": 2115,
+            "started_at": 2460464,
+            "user_id": 815721
+          },
+          "index": 34,
+          "key": "s35:rg034",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 16:02:35.833818",
+          "started_at_min": "1970-09-26 14:40:00.575179"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 478268,
+            "rehash_round": 2115,
+            "started_at": 2468560,
+            "user_id": 843846
+          },
+          "index": 35,
+          "key": "s35:rg035",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 17:29:10.574337",
+          "started_at_min": "1970-09-26 16:02:35.836202"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 480115,
+            "rehash_round": 2115,
+            "started_at": 2472251,
+            "user_id": 934325
+          },
+          "index": 36,
+          "key": "s35:rg036",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 18:58:16.247123",
+          "started_at_min": "1970-09-26 17:29:10.581189"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 486699,
+            "rehash_round": 2115,
+            "started_at": 2482946,
+            "user_id": 875614
+          },
+          "index": 37,
+          "key": "s35:rg037",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 20:33:44.463703",
+          "started_at_min": "1970-09-26 18:58:16.248497"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 512212,
+            "rehash_round": 2115,
+            "started_at": 2489838,
+            "user_id": 1014469
+          },
+          "index": 38,
+          "key": "s35:rg038",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 22:14:13.013395",
+          "started_at_min": "1970-09-26 20:33:44.465580"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 515273,
+            "rehash_round": 2115,
+            "started_at": 2492355,
+            "user_id": 986311
+          },
+          "index": 39,
+          "key": "s35:rg039",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-26 23:56:50.629138",
+          "started_at_min": "1970-09-26 22:14:13.017824"
+        },
+        {
+          "compressed_bytes": {
+            "chute_id": 508216,
+            "rehash_round": 2115,
+            "started_at": 2496372,
+            "user_id": 942814
+          },
+          "index": 40,
+          "key": "s35:rg040",
+          "num_rows": 1001472,
+          "rehash_round_max": 4,
+          "rehash_round_min": 4,
+          "shard": 35,
+          "started_at_max": "1970-09-27 01:41:14.376924",
+          "started_at_min": "1970-09-26 23:56:50.635182"
+        }
+      ],
+      "rows_in_interior_row_groups_lower_bound": 109160240,
+      "rows_in_overlapping_row_groups_upper_bound": 111163184,
+      "shards": [
+        {
+          "lfs_sha256": "a1e751541529b8b7dab963224cac084b5dad56ceec0f9eb3ecb3a9863f8dbcb5",
+          "num_row_groups": 136,
+          "path": "data/trace/train-00034-of-00045.parquet",
+          "shard": 34,
+          "size_bytes": 2027993853,
+          "url": "https://huggingface.co/datasets/harvardMadsys/chutes_metadata/resolve/85722e694bf7bb8a5a5ccdf70424fa5998372467/data/trace/train-00034-of-00045.parquet?download=true"
+        },
+        {
+          "lfs_sha256": "4cfef3149750aad9d555e56726f4d491c31c11b63b576672379d5b509e5580c7",
+          "num_row_groups": 136,
+          "path": "data/trace/train-00035-of-00045.parquet",
+          "shard": 35,
+          "size_bytes": 2034804976,
+          "url": "https://huggingface.co/datasets/harvardMadsys/chutes_metadata/resolve/85722e694bf7bb8a5a5ccdf70424fa5998372467/data/trace/train-00035-of-00045.parquet?download=true"
+        }
+      ],
+      "transfer_budget_bytes": 700000000,
+      "window_end_exclusive": "1970-09-27 00:00:00",
+      "window_minutes": 10080,
+      "window_start_inclusive": "1970-09-20 00:00:00"
+    }
+  },
+  "run_directory": "outputs/step_6_gate_b"
+}
