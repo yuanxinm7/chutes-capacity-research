@@ -2579,3 +2579,62 @@ Shards are inspected in ascending order. The run stops after the shard containin
 - Plan: `plans/step_6_gate_a_rounds34_plan.json`, SHA-256 `9d00f39fb17bc280b3f6b613a90e8f6db5b4a66fdd315f6cd570464dd3e2b73b`. It fixes the revision, shards 13–44, the stop rule, limits, expected schema, anchor hashes, window rule and code fingerprints.
 - Run directory (Git-excluded): `outputs/step_6_gate_a_rounds34/`.
 - Command: `.venv/bin/python scripts/run_gate_a_round_discovery.py run --plan-sha256 9d00f39fb17bc280b3f6b613a90e8f6db5b4a66fdd315f6cd570464dd3e2b73b --confirm-approved-metadata-access`, then `analyze --plan-sha256 …`.
+
+## Step 6 Gate A: footer-only execution and locked ranking windows (December 6, 2026; executed under the authorization update; Gate B pending approval)
+
+### Execution
+
+- **Prerequisites:** 146 tests passed; plan locked and committed (`b223641`; SHA-256 `9d00f39f…b73b`); code fingerprints matched. The machine was on battery power; AC power is a Gate B resource safeguard, not a Gate A network safeguard.
+- **Run:** 16:31:09–16:31:47Z, one session, no stop and no interruption. Shards 13–41 were inspected in order. The run stopped after shard 41 because row group 75 is the first row group wholly above round 4 (min round 5), which establishes that round 4 ended. Shards 42–44 were not needed and not requested.
+- **HTTP:**
+  - **Requests:** 59 application requests against a limit of 65 (1 `paths-info` `POST` → 200, plus 58 range `GET`s → 206) and 58 redirect hops (all 302 to `us.aws.cdn.hf.co`, bodies not read).
+  - **Response-body bytes:** 6,483,002 against a budget of 8,000,000. This is the `paths-info` body of 10,433 bytes, 29 trailers of 8 bytes (232 bytes total) and 29 footers of 222,178–226,794 bytes (6,472,337 bytes total).
+  - **Checks:** every completed body equalled its declared length. No failed, incomplete or retried exchange and no full-file response occurred, and no footer reached the 262,144-byte review threshold.
+  - **Cumulative metadata over all footer gates:** 2,456,931 bytes before this run, plus 6,483,002 = 8,939,933 bytes (application-level response bodies only).
+  - **Machine-wide received-bytes delta:** 11,863,040 bytes. This is context only; it includes headers, TLS and any unrelated traffic.
+- **Artifacts (Git-excluded, `outputs/step_6_gate_a_rounds34/`, 3.8 MB):**
+  - `shards/shard_13…41.json`: checksummed per-shard footer records;
+  - `http_journal.jsonl` `f8abaa8e…`, `events.jsonl` `78fdd0cc…`, `paths_info.json` `c5557761…`, `COMPLETE.json` `b6dc331b…`;
+  - `analysis.json` `bf0d8690bbebf5dcbe8573ece389f803af6cefb89e26a14e81e2438aa18663d3`.
+
+### Footer facts (metadata only; writer-produced statistics)
+
+- Every inspected shard has 136 row groups and the approved 12-field schema, with complete timestamp and round statistics. There are no overlaps and no anomaly of any kind; the largest adjacent row-group gap is 0.043 s. Footers report zero nulls for `user_id`, `chute_id`, `rehash_round` and `started_at` (blank IDs cannot be seen in footers).
+- All-chute density varies: about 19.5M rows per normalized day (shard 13), rising to 28–30M (shards 16–18), then falling to 13.4–17.9M (shards 32–40). Four-field compressed size is 3.56–4.22 bytes per row.
+- Rounds observed: 1–5. Round values never decrease or skip.
+
+| Round | Mixed row group at start (transition unresolved within it) | Pure interval by metadata (inclusive) | Mixed row group at end | End established? |
+|---|---|---|---|---|
+| 2 | s03 RG 85 `[02-20 19:36:14.224, 21:26:10.887]` | `02-20 21:26:10.889931` → `05-23 19:25:40.144959` (s03 RG 86 – s15 RG 120) | s15 RG 121 `[05-23 19:25:40.146, 20:19:47.700]`, 1,001,225 rows | yes (s15 RG 122 min round 3) |
+| 3 | s15 RG 121 | `05-23 20:19:47.700740` → `08-22 19:33:02.181673` (s15 RG 122 – s30 RG 88; 2,007 row groups) | s30 RG 89 `[08-22 19:33:02.182, 20:48:32.993]`, 1,000,706 rows | yes (s30 RG 90 min round 4) |
+| 4 | s30 RG 89 | `08-22 20:48:32.993728` → `11-20 18:31:58.438950` (s30 RG 90 – s41 RG 73; 1,480 row groups) | s41 RG 74 `[11-20 18:31:58.444, 20:23:16.991]`, 1,000,984 rows | yes (s41 RG 75 min round 5) |
+| 5 | s41 RG 74 | `11-20 20:23:16.995279` → at least `11-24 21:57:17.833825` (end of shard 41) | — | no: inspection stopped at the end of shard 41 (shards 42–44 not inspected); this is not the round's end |
+
+- **Rounds 3 and 4 exist.** Each transition lies inside a single mixed row group spanning about 54–112 minutes. Footers cannot place the exact transition timestamp or show whether rounds interleave within those row groups. The complete round boundaries are therefore established only to within those intervals.
+- **Pure-interval lengths:** about 92 days (round 2), 91 days (round 3) and 90 days (round 4). This is a descriptive regularity in normalized time, not evidence of calendar dates or of a policy. (The round-1 row in `analysis.json` begins at shard 2 only because shards 0–1 are not anchors.)
+
+### Locked ranking windows (prospective rule; no traffic, account or model information used)
+
+| Round | First qualifying day | Reserved baseline (not acquired) | Ranking window (10,080 min) | Overlapping row groups | Rows in those row groups (upper bound for in-window rows) | Exact four-field compressed bytes |
+|---|---|---|---|---|---|---|
+| 3 | `1970-05-24` | `[1970-05-24, 1970-06-21)` (s15 RG 126 – s21 RG 73; 764 row groups) | `[1970-06-21 00:00, 1970-06-28 00:00)` | s21 RG 73–135, s22 RG 0–97 (161) | 161,236,903 | 619,118,172 (`user_id` 130,910,576; `chute_id` 96,832,047; `started_at` 391,035,034; `rehash_round` 340,515) |
+| 4 | `1970-08-23` | `[1970-08-23, 1970-09-20)` (s30 RG 92 – s34 RG 66; 519 row groups) | `[1970-09-20 00:00, 1970-09-27 00:00)` | s34 RG 66–135, s35 RG 0–40 (111) | 111,163,184 | 431,192,859 (`user_id` 100,067,388; `chute_id` 55,630,194; `started_at` 275,260,512; `rehash_round` 234,765) |
+
+- Every row group overlapping either window (and its baseline) is pure in the target round, so no mixed-round row group is needed. The largest adjacent gap inside each 35-day span is 0.035 s (round 3) and 0.036 s (round 4), so no gap review is triggered. Round 3 has 90 and round 4 has 89 consecutive qualifying days from the first.
+- **Boundary row groups read whole:** s21 RG 73 and s22 RG 97 (round 3), s34 RG 66 and s35 RG 40 (round 4). Their out-of-window rows would be transferred, filtered by exact predicates and never retained. The predicates are `started_at >= start AND started_at < end AND rehash_round = r` with a four-field projection.
+
+### Revised Gate B estimates (from actual Gate A metadata; Gate B not implemented or authorized)
+
+| Quantity | Round 3 window | Round 4 window | Basis |
+|---|---|---|---|
+| Exact four-field compressed bytes | 619,118,172 | 431,192,859 | footers |
+| Estimated HTTP | 0.62–0.79 GB | 0.43–0.55 GB | 1.00–1.28× (largest ratio observed in Step 1.4c), plus about 0.5 MB footer/HEAD reads by the scan engine |
+| In-window rows | ≤ 161.2M | ≤ 111.2M | overlapping row groups (upper bound) |
+| Peak process memory | 0.5–2 GB | 0.5–2 GB | Step 1.4c 473 MB RSS for 147.7M rows plus an hour-keyed aggregate (estimate) |
+| Temporary disk | ≤ a few GB (only if spilling past 2 GB) | same | estimate |
+| Runtime | about 1.5–4 min | about 1–3 min | Step 1.4c 96 s for 0.87 GB; network-dependent |
+| Persistent aggregates | 20–150 MB (provisional) | 20–150 MB (provisional) | cardinality unknown until scanned |
+
+- **Model metadata retrieval (pending approval):** `data/chute_models.parquet` at the pinned revision, previously 199,541 bytes. Step 1.4c used one `HEAD` and one range `GET`.
+- **Proposed budgets** (1.5× exact bytes, above the largest observed ratio): round 3 window 0.95 GB, round 4 window 0.70 GB, metadata 0.25 MB; cumulative 1.65 GB. These are below the provisional 1.3 GB per window and 2.6 GB cumulative.
+- The machine-wide received-bytes interruption monitor counts unrelated traffic and can overshoot while transfers are in flight. It is not an exact HTTP byte cap.
