@@ -2,7 +2,9 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
+import hashlib
 from pathlib import Path
+import random
 import struct
 from typing import Any, Callable, Mapping, Protocol, Sequence
 from urllib.request import Request, urlopen
@@ -226,6 +228,68 @@ class FilteredTokenScenariosResult:
     offered_demand_path: Path
     source_metrics: dict[str, Any]
     scenarios: tuple[FilteredTokenScenarioResult, ...]
+
+
+@dataclass(frozen=True)
+class AccountMinuteDerivativeSummary:
+    """Identity and global totals for a sparse account-minute derivative."""
+
+    distinct_accounts: int
+    account_minute_rows: int
+    request_count: int
+    input_tokens: float
+    output_tokens: float
+
+
+@dataclass(frozen=True)
+class AccountRotationOffsets:
+    """All coupled offsets for one account in one Monte Carlo draw.
+
+    Whole-day and minute-level rotations intentionally share the whole-day
+    component.  The independent ``within_day_offset_minutes`` makes their sum
+    uniform over the complete observation window.
+    """
+
+    user_id: str
+    whole_day_offset_minutes: int
+    within_day_offset_minutes: int
+    first_half_offset_minutes: int
+    second_half_offset_minutes: int
+
+
+@dataclass(frozen=True)
+class MinuteDemandVector:
+    """A dense aggregate-minute vector, including zero-workload minutes."""
+
+    minute_starts: tuple[datetime, ...]
+    request_counts: tuple[int, ...]
+    input_tokens: tuple[float, ...]
+    output_tokens: tuple[float, ...]
+
+
+@dataclass(frozen=True)
+class RandomizationDraw:
+    """One aggregate vector produced by a reproducible account re-timing draw."""
+
+    experiment: str
+    draw_index: int
+    period: str
+    vector: MinuteDemandVector
+    metrics: dict[str, float | int]
+
+
+@dataclass(frozen=True)
+class AccountRotationRun:
+    """Draw-level vectors and provenance for approved circular rotations only."""
+
+    derivative_summary: AccountMinuteDerivativeSummary
+    top_input_accounts: tuple[str, ...]
+    account_order: tuple[str, ...]
+    draws: tuple[RandomizationDraw, ...]
+    rng_name: str
+    master_seed: int
+    day_minutes: int
+    days: int
 
 
 UrlOpen = Callable[[Request], object]
@@ -1231,4 +1295,318 @@ def aggregate_filtered_token_scenarios(
         offered_demand_path=offered_path,
         source_metrics=source_metrics,
         scenarios=tuple(scenario_results),
+    )
+
+
+def summarize_account_minute_derivative(
+    derivative_path: str,
+    connection: object,
+) -> tuple[AccountMinuteDerivativeSummary, tuple[str, ...], tuple[str, ...]]:
+    """Return exact primary-derivative totals and deterministic account rankings.
+
+    The returned account order is ascending ``user_id`` for reproducible random
+    draws.  The second returned tuple is the fixed top-ten input-token account
+    set, ranked before any draw by input volume descending then ``user_id``.
+    """
+    if not derivative_path:
+        raise ValueError("derivative_path must be non-empty")
+
+    literal = "'" + derivative_path.replace("'", "''") + "'"
+    row = connection.execute(
+        f"""
+        SELECT
+            count(DISTINCT user_id) AS distinct_accounts,
+            count(*) AS account_minute_rows,
+            sum(request_count) AS request_count,
+            sum(it_tokens_sum) AS input_tokens,
+            sum(ot_tokens_sum) AS output_tokens
+        FROM read_parquet({literal})
+        """
+    ).fetchone()
+    summary = AccountMinuteDerivativeSummary(
+        distinct_accounts=int(row[0]),
+        account_minute_rows=int(row[1]),
+        request_count=int(row[2]),
+        input_tokens=float(row[3]),
+        output_tokens=float(row[4]),
+    )
+    account_order = tuple(
+        item[0]
+        for item in connection.execute(
+            f"SELECT DISTINCT user_id FROM read_parquet({literal}) ORDER BY user_id"
+        ).fetchall()
+    )
+    top_input_accounts = tuple(
+        item[0]
+        for item in connection.execute(
+            f"""
+            SELECT user_id
+            FROM read_parquet({literal})
+            GROUP BY user_id
+            ORDER BY sum(it_tokens_sum) DESC, user_id ASC
+            LIMIT 10
+            """
+        ).fetchall()
+    )
+    if len(account_order) != summary.distinct_accounts:
+        raise RuntimeError("account ordering did not reconcile with derivative account count")
+    return summary, account_order, top_input_accounts
+
+
+def _derived_seed(master_seed: int, draw_index: int, label: str) -> int:
+    """Produce a stable, order-independent Python-RNG seed for one draw stream."""
+    if not isinstance(master_seed, int):
+        raise ValueError("master_seed must be an integer")
+    if draw_index < 0:
+        raise ValueError("draw_index must be non-negative")
+    digest = hashlib.sha256(f"{master_seed}|{draw_index}|{label}".encode("utf-8")).digest()
+    return int.from_bytes(digest[:16], "big")
+
+
+def make_account_rotation_offsets(
+    account_order: Sequence[str],
+    *,
+    master_seed: int,
+    draw_index: int,
+    day_minutes: int = 1_440,
+    days: int = 14,
+) -> tuple[AccountRotationOffsets, ...]:
+    """Generate coupled whole-day, minute, and within-week offsets.
+
+    Accounts must be supplied in deterministic order.  Offsets are generated
+    from separate named Mersenne-Twister streams so adding a later experiment
+    cannot change the already-approved primary offsets.  A minute offset is the
+    sum of its coupled whole-day component and an independent within-day term.
+    """
+    if day_minutes <= 0 or days <= 0 or days % 2:
+        raise ValueError("day_minutes must be positive and days must be positive and even")
+    if len(set(account_order)) != len(account_order) or any(not account for account in account_order):
+        raise ValueError("account_order must contain unique non-empty account IDs")
+    whole_rng = random.Random(_derived_seed(master_seed, draw_index, "whole_day"))
+    minute_rng = random.Random(_derived_seed(master_seed, draw_index, "within_day"))
+    first_rng = random.Random(_derived_seed(master_seed, draw_index, "first_half"))
+    second_rng = random.Random(_derived_seed(master_seed, draw_index, "second_half"))
+    half_days = days // 2
+    return tuple(
+        AccountRotationOffsets(
+            user_id=user_id,
+            whole_day_offset_minutes=whole_rng.randrange(days) * day_minutes,
+            within_day_offset_minutes=minute_rng.randrange(day_minutes),
+            first_half_offset_minutes=first_rng.randrange(half_days) * day_minutes,
+            second_half_offset_minutes=second_rng.randrange(half_days) * day_minutes,
+        )
+        for user_id in account_order
+    )
+
+
+def empirical_p99(values: Sequence[float | int]) -> float:
+    """Return inverse-CDF p99 using the approved ascending order statistic."""
+    if not values:
+        raise ValueError("values must not be empty")
+    position = (99 * len(values) + 99) // 100  # ceil(0.99 * n), 1-indexed
+    return float(sorted(values)[position - 1])
+
+
+def rank_busiest_minute_indices(values: Sequence[float | int]) -> tuple[int, ...]:
+    """Rank minute positions by demand descending, then normalized minute order."""
+    return tuple(sorted(range(len(values)), key=lambda index: (-values[index], index)))
+
+
+def _vector_metrics(vector: MinuteDemandVector) -> dict[str, float | int]:
+    """Compute exact order-statistic and maximum summaries for one vector."""
+    return {
+        "minutes": len(vector.minute_starts),
+        "request_count_total": sum(vector.request_counts),
+        "input_tokens_total": float(sum(vector.input_tokens)),
+        "output_tokens_total": float(sum(vector.output_tokens)),
+        "request_count_p99": empirical_p99(vector.request_counts),
+        "input_tokens_p99": empirical_p99(vector.input_tokens),
+        "output_tokens_p99": empirical_p99(vector.output_tokens),
+        "request_count_max": max(vector.request_counts),
+        "input_tokens_max": max(vector.input_tokens),
+        "output_tokens_max": max(vector.output_tokens),
+    }
+
+
+def rotate_account_minute_derivative(
+    derivative_path: str,
+    window_start: datetime,
+    window_end: datetime,
+    offsets: Sequence[AccountRotationOffsets],
+    experiment: str,
+    connection: object,
+    *,
+    day_minutes: int = 1_440,
+    top_fixed_accounts: Sequence[str] = (),
+) -> MinuteDemandVector:
+    """Aggregate one sparse account-minute derivative under an approved rotation.
+
+    ``experiment`` is deliberately limited to the four approved initial cases:
+    ``whole_day``, ``top10_fixed``, ``random_minute``, and ``within_week``.
+    The function materializes only a small account-offset table and one dense
+    aggregate minute vector.  It neither creates a dense account-by-minute
+    matrix nor writes shifted account-minute data.
+    """
+    if not derivative_path:
+        raise ValueError("derivative_path must be non-empty")
+    if window_start >= window_end:
+        raise ValueError("window_start must precede window_end")
+    if day_minutes <= 0:
+        raise ValueError("day_minutes must be positive")
+    total_minutes = int((window_end - window_start).total_seconds() // 60)
+    if total_minutes <= 0 or total_minutes % day_minutes:
+        raise ValueError("window must contain an exact positive number of complete days")
+    days = total_minutes // day_minutes
+    if days % 2:
+        raise ValueError("within-week rotation requires an even number of days")
+    if experiment not in {"whole_day", "top10_fixed", "random_minute", "within_week"}:
+        raise ValueError("experiment is not an approved initial rotation")
+    if len(offsets) == 0 or len({item.user_id for item in offsets}) != len(offsets):
+        raise ValueError("offsets must contain one entry per unique account")
+    offset_ids = {item.user_id for item in offsets}
+    unknown_fixed = set(top_fixed_accounts) - offset_ids
+    if unknown_fixed:
+        raise ValueError("top_fixed_accounts must be contained in offsets")
+
+    top_fixed_set = set(top_fixed_accounts)
+    offsets_table = pa.table(
+        {
+            "user_id": pa.array([item.user_id for item in offsets], type=pa.string()),
+            "whole_day_offset_minutes": pa.array([item.whole_day_offset_minutes for item in offsets], type=pa.int32()),
+            "within_day_offset_minutes": pa.array([item.within_day_offset_minutes for item in offsets], type=pa.int32()),
+            "first_half_offset_minutes": pa.array([item.first_half_offset_minutes for item in offsets], type=pa.int32()),
+            "second_half_offset_minutes": pa.array([item.second_half_offset_minutes for item in offsets], type=pa.int32()),
+            "is_top_fixed": pa.array([item.user_id in top_fixed_set for item in offsets], type=pa.bool_()),
+        }
+    )
+    connection.register("rotation_offsets_input", offsets_table)
+    try:
+        connection.execute("CREATE OR REPLACE TEMP TABLE rotation_offsets AS SELECT * FROM rotation_offsets_input")
+        literal = "'" + derivative_path.replace("'", "''") + "'"
+        if experiment == "whole_day":
+            shift = "whole_day_offset_minutes"
+        elif experiment == "top10_fixed":
+            shift = "CASE WHEN is_top_fixed THEN 0 ELSE whole_day_offset_minutes END"
+        elif experiment == "random_minute":
+            shift = "whole_day_offset_minutes + within_day_offset_minutes"
+        else:
+            half_minutes = total_minutes // 2
+            shift = (
+                f"CASE WHEN minute_index < {half_minutes} "
+                f"THEN (minute_index + first_half_offset_minutes) % {half_minutes} "
+                f"ELSE {half_minutes} + ((minute_index - {half_minutes} + second_half_offset_minutes) % {half_minutes}) END"
+            )
+        mapped_index = f"((minute_index + ({shift})) % {total_minutes})" if experiment != "within_week" else shift
+        rows = connection.execute(
+            f"""
+            WITH scoped AS (
+                SELECT
+                    date_diff('minute', ?::TIMESTAMP, source.minute_start) AS minute_index,
+                    source.request_count,
+                    source.it_tokens_sum,
+                    source.ot_tokens_sum,
+                    offsets.*
+                FROM read_parquet({literal}) AS source
+                INNER JOIN rotation_offsets AS offsets USING (user_id)
+                WHERE source.minute_start >= ?::TIMESTAMP
+                  AND source.minute_start < ?::TIMESTAMP
+            ), shifted AS (
+                SELECT
+                    {mapped_index} AS minute_index,
+                    sum(request_count) AS request_count,
+                    sum(it_tokens_sum) AS input_tokens,
+                    sum(ot_tokens_sum) AS output_tokens
+                FROM scoped
+                GROUP BY 1
+            ), minute_grid AS (
+                SELECT minute_index
+                FROM generate_series(0, ? - 1) AS grid(minute_index)
+            )
+            SELECT
+                ?::TIMESTAMP + minute_grid.minute_index * INTERVAL 1 MINUTE AS minute_start,
+                coalesce(shifted.request_count, 0) AS request_count,
+                coalesce(shifted.input_tokens, 0.0) AS input_tokens,
+                coalesce(shifted.output_tokens, 0.0) AS output_tokens
+            FROM minute_grid
+            LEFT JOIN shifted USING (minute_index)
+            ORDER BY minute_grid.minute_index
+            """,
+            [window_start, window_start, window_end, total_minutes, window_start],
+        ).fetchall()
+    finally:
+        connection.unregister("rotation_offsets_input")
+    if len(rows) != total_minutes:
+        raise RuntimeError("rotation did not return the complete observation-minute grid")
+    return MinuteDemandVector(
+        minute_starts=tuple(row[0] for row in rows),
+        request_counts=tuple(int(row[1]) for row in rows),
+        input_tokens=tuple(float(row[2]) for row in rows),
+        output_tokens=tuple(float(row[3]) for row in rows),
+    )
+
+
+def run_account_rotation_draws(
+    derivative_path: str,
+    window_start: datetime,
+    window_end: datetime,
+    connection: object,
+    *,
+    master_seed: int,
+    draw_count: int,
+    day_minutes: int = 1_440,
+) -> AccountRotationRun:
+    """Run only the four approved initial sparse account-rotation experiments."""
+    if draw_count <= 0:
+        raise ValueError("draw_count must be positive")
+    summary, account_order, top_input_accounts = summarize_account_minute_derivative(derivative_path, connection)
+    total_minutes = int((window_end - window_start).total_seconds() // 60)
+    if total_minutes != day_minutes * 14:
+        raise ValueError("the approved initial design requires exactly fourteen complete days")
+    records: list[RandomizationDraw] = []
+    for draw_index in range(draw_count):
+        offsets = make_account_rotation_offsets(
+            account_order,
+            master_seed=master_seed,
+            draw_index=draw_index,
+            day_minutes=day_minutes,
+            days=14,
+        )
+        for experiment in ("whole_day", "top10_fixed", "random_minute", "within_week"):
+            vector = rotate_account_minute_derivative(
+                derivative_path,
+                window_start,
+                window_end,
+                offsets,
+                experiment,
+                connection,
+                day_minutes=day_minutes,
+                top_fixed_accounts=top_input_accounts if experiment == "top10_fixed" else (),
+            )
+            metrics = _vector_metrics(vector)
+            if (
+                metrics["request_count_total"] != summary.request_count
+                or metrics["input_tokens_total"] != summary.input_tokens
+                or metrics["output_tokens_total"] != summary.output_tokens
+            ):
+                raise RuntimeError(f"{experiment} draw {draw_index} failed global conservation")
+            records.append(RandomizationDraw(experiment, draw_index, "full", vector, metrics))
+            if experiment == "within_week":
+                half = total_minutes // 2
+                for period, start, end in (("first_half", 0, half), ("second_half", half, total_minutes)):
+                    half_vector = MinuteDemandVector(
+                        minute_starts=vector.minute_starts[start:end],
+                        request_counts=vector.request_counts[start:end],
+                        input_tokens=vector.input_tokens[start:end],
+                        output_tokens=vector.output_tokens[start:end],
+                    )
+                    records.append(RandomizationDraw(experiment, draw_index, period, half_vector, _vector_metrics(half_vector)))
+    return AccountRotationRun(
+        derivative_summary=summary,
+        top_input_accounts=top_input_accounts,
+        account_order=account_order,
+        draws=tuple(records),
+        rng_name="Python random.Random (Mersenne Twister); SHA-256-derived per-draw named stream seeds",
+        master_seed=master_seed,
+        day_minutes=day_minutes,
+        days=14,
     )

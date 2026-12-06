@@ -13,12 +13,19 @@ import pytest
 from src.dataset_catalog import (
     aggregate_filtered_token_scenarios,
     aggregate_selected_model_account_minutes,
+    AccountRotationOffsets,
+    empirical_p99,
+    make_account_rotation_offsets,
     RemoteParquetMetadataError,
     RemoteParquetMetadata,
     list_dataset_files,
     map_shard_row_groups,
+    rank_busiest_minute_indices,
     rank_models_by_distinct_accounts,
     read_remote_parquet_metadata,
+    rotate_account_minute_derivative,
+    run_account_rotation_draws,
+    summarize_account_minute_derivative,
 )
 
 
@@ -643,3 +650,170 @@ def test_aggregate_filtered_token_scenarios_applies_request_level_caps_and_prese
     assert by_scenario["sensitivity_cap_256000"].metrics["input_above_cap_requests"] == 1
     assert by_scenario["no_cap_reference"].metrics["input_above_cap_requests"] == 0
     assert by_scenario["no_cap_reference"].metrics["minute_ranking_comparison"]["it_tokens"]["top_one_percent_overlap_minutes"] == 1
+
+
+def _write_account_minute_derivative(
+    path: Path,
+    window_start: datetime,
+    rows: list[tuple[str, int, int, int, int]],
+) -> None:
+    """Write a tiny sparse derivative: user, minute index, requests, input, output."""
+    pq.write_table(
+        pa.table(
+            {
+                "user_id": pa.array([row[0] for row in rows], type=pa.string()),
+                "minute_start": pa.array(
+                    [window_start + timedelta(minutes=row[1]) for row in rows], type=pa.timestamp("us")
+                ),
+                "request_count": pa.array([row[2] for row in rows], type=pa.int64()),
+                "it_tokens_sum": pa.array([float(row[3]) for row in rows], type=pa.float64()),
+                "ot_tokens_sum": pa.array([float(row[4]) for row in rows], type=pa.float64()),
+            }
+        ),
+        path,
+    )
+
+
+def test_circular_rotation_hand_checkable_toy_moves_workload_together_and_wraps(tmp_path: Path) -> None:
+    """The approved 3-account/10-minute toy is exact, sparse, and hand-checkable."""
+    start = datetime(1970, 1, 29)
+    source = tmp_path / "toy.parquet"
+    _write_account_minute_derivative(
+        source,
+        start,
+        [
+            ("a", 0, 1, 10, 1),
+            ("a", 1, 1, 20, 2),
+            ("b", 5, 2, 7, 4),
+            ("b", 6, 1, 3, 1),
+            ("c", 3, 1, 5, 0),
+            ("c", 9, 1, 11, 3),  # Explicit five-minute wraparound check.
+        ],
+    )
+    offsets = (
+        AccountRotationOffsets("a", 5, 0, 0, 0),
+        AccountRotationOffsets("b", 0, 0, 0, 0),
+        AccountRotationOffsets("c", 5, 0, 0, 0),
+    )
+    vector = rotate_account_minute_derivative(
+        str(source), start, start + timedelta(minutes=10), offsets, "whole_day", duckdb.connect(), day_minutes=5
+    )
+
+    # Original input [10,20,0,5,0,7,3,0,0,11] becomes the expected
+    # hand-checkable vector, with c's minute-9 value wrapping to minute 4.
+    assert vector.input_tokens == (0.0, 0.0, 0.0, 0.0, 11.0, 17.0, 23.0, 0.0, 5.0, 0.0)
+    assert vector.output_tokens == (0.0, 0.0, 0.0, 0.0, 3.0, 5.0, 3.0, 0.0, 0.0, 0.0)
+    assert vector.request_counts == (0, 0, 0, 0, 1, 3, 2, 0, 1, 0)
+    assert vector.request_counts[0] == vector.request_counts[1] == vector.request_counts[2] == 0
+    assert sum(vector.input_tokens) == 56.0
+    assert sum(vector.output_tokens) == 11.0
+    assert sum(vector.request_counts) == 7
+
+    # A minute rotation is the coupled whole-day shift plus an independent
+    # within-day term, so request count and both token types remain together.
+    minute_offsets = (
+        AccountRotationOffsets("a", 5, 1, 0, 0),
+        AccountRotationOffsets("b", 0, 2, 0, 0),
+        AccountRotationOffsets("c", 5, 0, 0, 0),
+    )
+    minute_vector = rotate_account_minute_derivative(
+        str(source), start, start + timedelta(minutes=10), minute_offsets, "random_minute", duckdb.connect(), day_minutes=5
+    )
+    assert sum(minute_vector.input_tokens) == 56.0
+    assert sum(minute_vector.output_tokens) == 11.0
+    assert sum(minute_vector.request_counts) == 7
+
+
+def test_within_week_rotation_preserves_halves_and_top_fixed_uses_matched_primary_offsets(tmp_path: Path) -> None:
+    start = datetime(1970, 1, 29)
+    source = tmp_path / "four-day.parquet"
+    _write_account_minute_derivative(
+        source,
+        start,
+        [
+            ("large", 0, 1, 100, 10),
+            ("large", 6, 1, 200, 20),
+            ("small", 1, 1, 3, 1),
+            ("small", 5, 1, 4, 2),
+        ],
+    )
+    offsets = (
+        AccountRotationOffsets("large", 2, 0, 2, 0),
+        AccountRotationOffsets("small", 2, 0, 0, 2),
+    )
+    whole = rotate_account_minute_derivative(
+        str(source), start, start + timedelta(minutes=8), offsets, "whole_day", duckdb.connect(), day_minutes=2
+    )
+    fixed = rotate_account_minute_derivative(
+        str(source), start, start + timedelta(minutes=8), offsets, "top10_fixed", duckdb.connect(), day_minutes=2,
+        top_fixed_accounts=("large",),
+    )
+    within = rotate_account_minute_derivative(
+        str(source), start, start + timedelta(minutes=8), offsets, "within_week", duckdb.connect(), day_minutes=2
+    )
+
+    # The top account remains at its original positions only in the fixed run;
+    # small uses the same +2 primary offset in both whole and fixed variants.
+    assert whole.input_tokens[2] == 100.0
+    assert fixed.input_tokens[0] == 100.0
+    assert fixed.input_tokens[3] == 3.0
+    assert sum(fixed.input_tokens) == sum(whole.input_tokens) == 307.0
+    # Half-specific rotations cannot move any workload between [0,4) and [4,8).
+    assert sum(within.input_tokens[:4]) == 103.0
+    assert sum(within.input_tokens[4:]) == 204.0
+    assert sum(within.output_tokens[:4]) == 11.0
+    assert sum(within.output_tokens[4:]) == 22.0
+    # Each account preserves its own weekly-half totals even when its two
+    # independently assigned half offsets differ from the other account's.
+    for account, expected in ((offsets[0], (100.0, 200.0)), (offsets[1], (3.0, 4.0))):
+        account_vector = rotate_account_minute_derivative(
+            str(source), start, start + timedelta(minutes=8), (account,), "within_week", duckdb.connect(), day_minutes=2
+        )
+        assert (sum(account_vector.input_tokens[:4]), sum(account_vector.input_tokens[4:])) == expected
+
+
+def test_rotation_draws_are_reproducible_conserve_totals_and_use_exact_p99_ties(tmp_path: Path) -> None:
+    start = datetime(1970, 1, 29)
+    source = tmp_path / "fourteen-day.parquet"
+    rows: list[tuple[str, int, int, int, int]] = []
+    for account_index in range(11):
+        # Values below 2**53 check exact integer-valued double aggregation.
+        rows.extend(
+            [
+                (f"u{account_index:02d}", account_index % 28, 1, 4_000_000_000_000 + account_index, account_index),
+                (f"u{account_index:02d}", 14 + account_index % 14, 2, 10 + account_index, 20 + account_index),
+            ]
+        )
+    _write_account_minute_derivative(source, start, rows)
+    first = run_account_rotation_draws(
+        str(source), start, start + timedelta(minutes=28), duckdb.connect(), master_seed=8675309, draw_count=2, day_minutes=2
+    )
+    second = run_account_rotation_draws(
+        str(source), start, start + timedelta(minutes=28), duckdb.connect(), master_seed=8675309, draw_count=2, day_minutes=2
+    )
+    assert first == second
+    assert first.derivative_summary.distinct_accounts == 11
+    assert len(first.top_input_accounts) == 10
+    # Four full draws plus first/second-half vectors for each within-week draw.
+    assert len(first.draws) == 12
+    for draw in first.draws:
+        if draw.period == "full":
+            assert draw.metrics["request_count_total"] == first.derivative_summary.request_count
+            assert draw.metrics["input_tokens_total"] == first.derivative_summary.input_tokens
+            assert draw.metrics["output_tokens_total"] == first.derivative_summary.output_tokens
+
+    # Exact inverse-CDF p99 permits at most 201 / 100 strict exceedances,
+    # respectively, including when the order statistic is tied.
+    full = [0] * 19_959 + [1] * 201
+    half = [0] * 9_980 + [1] * 100
+    assert empirical_p99(full) == 0.0
+    assert sum(value > empirical_p99(full) for value in full) == 201
+    assert empirical_p99(half) == 0.0
+    assert sum(value > empirical_p99(half) for value in half) == 100
+    assert rank_busiest_minute_indices([5, 7, 7, 5]) == (1, 2, 0, 3)
+
+    offsets = make_account_rotation_offsets(first.account_order, master_seed=8675309, draw_index=0, day_minutes=2)
+    assert len(offsets) == 11
+    assert all(0 <= item.whole_day_offset_minutes < 28 and item.whole_day_offset_minutes % 2 == 0 for item in offsets)
+    assert all(0 <= item.within_day_offset_minutes < 2 for item in offsets)
+    assert all(0 <= item.first_half_offset_minutes < 14 and item.first_half_offset_minutes % 2 == 0 for item in offsets)
