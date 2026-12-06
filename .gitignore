@@ -21,3 +21,7 @@ outputs/step_5_round2_extract/
 
 # Step 5 B2 filtering/aggregation run directories and diagnostics (empirical artifacts, logs)
 outputs/step_5_round2_b2/
+
+# Step 5 B3 randomization runs and the separate performance-pilot runs (empirical artifacts, logs)
+outputs/step_5_round2_b3/
+outputs/step_5_round2_b3_pilot/

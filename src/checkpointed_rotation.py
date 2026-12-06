@@ -163,6 +163,16 @@ class RunnerConfig:
     run_deadline_seconds: float | None = None
     crash_diagnostics: bool = True
     install_signal_handlers: bool = True
+    # Optional resource safeguards (all None for the round-1 runs, whose behavior is unchanged).
+    # rss_review_bytes: stop cleanly (resumable) after a draw whose RSS exceeded it.
+    # rss_hard_stop_bytes: interrupt the running DuckDB query and stop (resumable).
+    # preflight: called before every draw; returns (recorded state, failures); failures stop cleanly.
+    # pressure_reader: polled by the sampler; a critical level interrupts like the hard stop.
+    rss_review_bytes: int | None = None
+    rss_hard_stop_bytes: int | None = None
+    preflight: Callable[[], tuple[dict[str, Any], list[str]]] | None = None
+    pressure_reader: Callable[[], int | None] | None = None
+    critical_pressure_level: int = 4
 
 
 @dataclass(frozen=True)
@@ -523,6 +533,70 @@ def _identity_differences(expected: Any, actual: Any, prefix: str = "") -> list[
 
 
 # ---------------------------------------------------------------------------
+# Draw engines
+# ---------------------------------------------------------------------------
+
+
+class DrawEngine:
+    """What a run directory computes; the durable runner around it is shared.
+
+    ``build_identity`` returns the identity every resumed session must
+    reproduce exactly; ``compute_draw`` returns the (vectors, statistics)
+    tables for one draw; ``validate_tables`` semantically validates read-back
+    tables and raises :class:`CheckpointValidationError`.
+    """
+
+    kind = "checkpointed_account_rotation_run"
+
+    def build_identity(self, connection: duckdb.DuckDBPyConnection) -> dict[str, Any]:
+        raise NotImplementedError
+
+    def compute_draw(
+        self, connection: duckdb.DuckDBPyConnection, identity: dict[str, Any], draw_index: int
+    ) -> tuple[pa.Table, pa.Table]:
+        raise NotImplementedError
+
+    def validate_tables(
+        self, vectors: pa.Table, statistics: pa.Table, *, draw_index: int, identity: dict[str, Any]
+    ) -> dict[str, Any]:
+        raise NotImplementedError
+
+
+class Round1Engine(DrawEngine):
+    """The approved round-1 fourteen-day design, unchanged (the default engine)."""
+
+    def __init__(self, config: RunnerConfig):
+        self.config = config
+        self.account_order: tuple[str, ...] = ()
+
+    def build_identity(self, connection: duckdb.DuckDBPyConnection) -> dict[str, Any]:
+        identity, self.account_order = build_run_identity(self.config, connection)
+        return identity
+
+    def compute_draw(
+        self, connection: duckdb.DuckDBPyConnection, identity: dict[str, Any], draw_index: int
+    ) -> tuple[pa.Table, pa.Table]:
+        records = catalog.compute_account_rotation_draw(
+            str(Path(self.config.derivative_path).resolve()),
+            self.config.window_start,
+            self.config.window_end,
+            connection,
+            summary=catalog.AccountMinuteDerivativeSummary(**identity["derivative_summary"]),
+            account_order=self.account_order,
+            top_input_accounts=tuple(identity["top_input_accounts"]),
+            master_seed=self.config.master_seed,
+            draw_index=draw_index,
+            day_minutes=self.config.day_minutes,
+        )
+        return _vectors_table(records), _statistics_table(records)
+
+    def validate_tables(
+        self, vectors: pa.Table, statistics: pa.Table, *, draw_index: int, identity: dict[str, Any]
+    ) -> dict[str, Any]:
+        return _validate_draw_tables(vectors, statistics, draw_index=draw_index, identity=identity)
+
+
+# ---------------------------------------------------------------------------
 # Resource telemetry
 # ---------------------------------------------------------------------------
 
@@ -552,7 +626,17 @@ class ResourceSampler:
     after that process is killed; the last heartbeat time then shows staleness.
     """
 
-    def __init__(self, interval: float, heartbeat_interval: float, temp_directory: Path, heartbeat: Callable[[], None]):
+    def __init__(
+        self,
+        interval: float,
+        heartbeat_interval: float,
+        temp_directory: Path,
+        heartbeat: Callable[[], None],
+        on_sample: Callable[[int], None] | None = None,
+        on_heartbeat: Callable[[], None] | None = None,
+    ):
+        self._on_sample = on_sample
+        self._on_heartbeat = on_heartbeat
         self._interval = interval
         self._heartbeat_interval = heartbeat_interval
         self._temp_directory = temp_directory
@@ -588,6 +672,8 @@ class ResourceSampler:
             self._window_samples += 1
             self._session_rss = max(self._session_rss, rss)
             self._session_temp = max(self._session_temp, temp_bytes)
+        if self._on_sample is not None:
+            self._on_sample(rss)
 
     def take_window(self) -> dict[str, Any]:
         self.sample()
@@ -620,6 +706,8 @@ class ResourceSampler:
                     self._heartbeat()
                 except OSError:
                     pass
+                if self._on_heartbeat is not None:
+                    self._on_heartbeat()
 
 
 TELEMETRY_NOTES = {
@@ -656,8 +744,11 @@ def _parse_draw_directory(name: str) -> int | None:
     return int(suffix) if suffix.isdigit() and len(suffix) == 6 else None
 
 
-def validate_draw_checkpoint(paths: RunPaths, draw_index: int, identity: dict[str, Any]) -> dict[str, Any]:
+def validate_draw_checkpoint(
+    paths: RunPaths, draw_index: int, identity: dict[str, Any], validator: Callable[..., dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """Return the validated marker or raise; never infer completion from existence alone."""
+    validator = validator or _validate_draw_tables
     directory = paths.draw_directory(draw_index)
     marker_path = directory / DRAW_MARKER_FILE
     if not marker_path.is_file():
@@ -687,12 +778,16 @@ def validate_draw_checkpoint(paths: RunPaths, draw_index: int, identity: dict[st
         _read_json(directory / DIAGNOSTICS_FILE)
     except (OSError, ValueError, pa.ArrowException) as error:
         raise CheckpointValidationError(f"checkpoint file is unreadable: {error!r}") from error
-    _validate_draw_tables(vectors, statistics, draw_index=draw_index, identity=identity)
+    validator(vectors, statistics, draw_index=draw_index, identity=identity)
     return marker
 
 
 class _Session:
-    def __init__(self, config: RunnerConfig, paths: RunPaths, target_draws: int, fault_hook: FaultHook | None):
+    def __init__(
+        self, config: RunnerConfig, paths: RunPaths, target_draws: int, fault_hook: FaultHook | None, engine: DrawEngine
+    ):
+        self.engine = engine
+        self.stop_reason: str | None = None
         self.config = config
         self.paths = paths
         self.target_draws = target_draws
@@ -704,11 +799,12 @@ class _Session:
         self.status: dict[str, Any] = {}
         self.identity: dict[str, Any] | None = None
         self.identity_digest: str | None = None
-        self.account_order: tuple[str, ...] = ()
         self.completed: set[int] = set()
         self.quarantined: list[dict[str, Any]] = []
         self.draw_telemetry: list[dict[str, Any]] = []
         self.sampler: ResourceSampler | None = None
+        self.preflight_state: dict[str, Any] | None = None
+        self.connection: duckdb.DuckDBPyConnection | None = None
 
     # -- status -----------------------------------------------------------
     def write_status(self, **updates: Any) -> None:
@@ -723,9 +819,29 @@ class _Session:
     def heartbeat(self) -> None:
         self.write_status()
 
+    # -- resource safeguards (inactive unless configured) ----------------------
+    def _request_stop(self, reason: str) -> None:
+        if self.stop_reason is None:
+            self.stop_reason = reason
+            if self.connection is not None:
+                try:
+                    self.connection.interrupt()
+                except Exception:  # noqa: BLE001 - interruption is best effort
+                    pass
+
+    def on_sample(self, rss: int) -> None:
+        if self.config.rss_hard_stop_bytes is not None and rss > self.config.rss_hard_stop_bytes:
+            self._request_stop(f"sampled RSS {rss} exceeded hard stop {self.config.rss_hard_stop_bytes}")
+
+    def on_heartbeat(self) -> None:
+        if self.config.pressure_reader is not None:
+            level = self.config.pressure_reader()
+            if level is not None and level >= self.config.critical_pressure_level:
+                self._request_stop(f"system memory pressure level {level} is critical")
+
     # -- identity and scanning ------------------------------------------------
     def establish_identity(self, connection: duckdb.DuckDBPyConnection) -> None:
-        identity, account_order = build_run_identity(self.config, connection)
+        identity = self.engine.build_identity(connection)
         if self.paths.identity.exists():
             try:
                 stored = _read_json(self.paths.identity)
@@ -743,7 +859,6 @@ class _Session:
             _append_event(self.paths, {"event": "identity_created", "session_id": self.session_id})
         self.identity = identity
         self.identity_digest = identity_sha256(identity)
-        self.account_order = account_order
 
     def _quarantine(self, path: Path, reason: str) -> None:
         self.paths.quarantine.mkdir(exist_ok=True)
@@ -766,7 +881,7 @@ class _Session:
                 self._quarantine(entry, "unexpected entry in draws directory")
                 continue
             try:
-                validate_draw_checkpoint(self.paths, draw_index, self.identity)
+                validate_draw_checkpoint(self.paths, draw_index, self.identity, self.engine.validate_tables)
             except CheckpointValidationError as error:
                 self._quarantine(entry, f"rejected checkpoint: {error}")
                 continue
@@ -775,7 +890,6 @@ class _Session:
     # -- draws ----------------------------------------------------------------
     def run_draw(self, connection: duckdb.DuckDBPyConnection, draw_index: int) -> None:
         assert self.identity is not None and self.sampler is not None
-        summary = catalog.AccountMinuteDerivativeSummary(**self.identity["derivative_summary"])
         self.sampler.take_window()
         started_at = _utc_now()
         started = time.monotonic()
@@ -783,26 +897,12 @@ class _Session:
         if self.config.per_draw_hard_timeout_seconds is not None and self.config.crash_diagnostics:
             faulthandler.dump_traceback_later(self.config.per_draw_hard_timeout_seconds, exit=True, file=self._crash_handle)
         try:
-            records = catalog.compute_account_rotation_draw(
-                str(Path(self.config.derivative_path).resolve()),
-                self.config.window_start,
-                self.config.window_end,
-                connection,
-                summary=summary,
-                account_order=self.account_order,
-                top_input_accounts=tuple(self.identity["top_input_accounts"]),
-                master_seed=self.config.master_seed,
-                draw_index=draw_index,
-                day_minutes=self.config.day_minutes,
-            )
+            vectors, statistics = self.engine.compute_draw(connection, self.identity, draw_index)
             compute_seconds = time.monotonic() - started
             self.fault_hook("computed", draw_index)
 
             temporary = self.paths.draws / f"{TEMPORARY_DRAW_PREFIX}{draw_index:06d}.tmp-{self.session_id}"
             temporary.mkdir()
-            vectors = _vectors_table(records)
-            statistics = _statistics_table(records)
-            del records
             pq.write_table(vectors, temporary / VECTOR_FILE, compression="zstd")
             _fsync_file(temporary / VECTOR_FILE)
             self.fault_hook("vectors_written", draw_index)
@@ -819,6 +919,8 @@ class _Session:
                 "sample_interval_seconds": self.config.sample_interval_seconds,
                 "telemetry_notes": TELEMETRY_NOTES,
             }
+            if self.preflight_state is not None:
+                diagnostics["preflight_machine_state"] = self.preflight_state
             atomic_write_json(temporary / DIAGNOSTICS_FILE, diagnostics)
             self.fault_hook("files_written", draw_index)
 
@@ -827,7 +929,7 @@ class _Session:
             read_statistics = pq.read_table(temporary / STATISTICS_FILE)
             if not read_vectors.equals(vectors) or not read_statistics.equals(statistics):
                 raise CheckpointValidationError("read-back tables differ from the computed tables")
-            validation = _validate_draw_tables(
+            validation = self.engine.validate_tables(
                 read_vectors, read_statistics, draw_index=draw_index, identity=self.identity
             )
             del read_vectors, read_statistics
@@ -873,7 +975,7 @@ class _Session:
         assert self.identity is not None
         draws = []
         for draw_index in range(self.target_draws):
-            marker = validate_draw_checkpoint(self.paths, draw_index, self.identity)
+            marker = validate_draw_checkpoint(self.paths, draw_index, self.identity, self.engine.validate_tables)
             diagnostics = _read_json(self.paths.draw_directory(draw_index) / DIAGNOSTICS_FILE)
             draws.append(
                 {
@@ -885,7 +987,7 @@ class _Session:
                 }
             )
         manifest = {
-            "kind": "checkpointed_account_rotation_run",
+            "kind": self.engine.kind,
             "run_identity_sha256": self.identity_digest,
             "target_draws": self.target_draws,
             "validated_draws": len(draws),
@@ -964,6 +1066,7 @@ def run_checkpointed_rotation(
     draw_order: Iterable[int] | None = None,
     max_new_draws: int | None = None,
     fault_hook: FaultHook | None = None,
+    engine: DrawEngine | None = None,
 ) -> dict[str, Any]:
     """Run or resume draws ``0..target_draws-1`` with durable per-draw checkpoints.
 
@@ -980,7 +1083,7 @@ def run_checkpointed_rotation(
     paths = RunPaths(Path(run_directory))
     paths.root.mkdir(parents=True, exist_ok=True)
     lock_handle = _acquire_lock(paths)
-    session = _Session(config, paths, target_draws, fault_hook)
+    session = _Session(config, paths, target_draws, fault_hook, engine or Round1Engine(config))
     crash_handle = None
     previous_handlers: dict[int, Any] = {}
     connection: duckdb.DuckDBPyConnection | None = None
@@ -1011,12 +1114,18 @@ def run_checkpointed_rotation(
         _append_event(paths, {"event": "session_started", "session_id": session.session_id, "pid": os.getpid(), "target_draws": target_draws})
         try:
             connection = duckdb.connect()
+            session.connection = connection
             _configure_connection(connection, config, paths)
             session.establish_identity(connection)
             session.archive_previous_completion()
             session.scan_checkpoints()
             session.sampler = ResourceSampler(
-                config.sample_interval_seconds, config.heartbeat_interval_seconds, paths.duckdb_temp, session.heartbeat
+                config.sample_interval_seconds,
+                config.heartbeat_interval_seconds,
+                paths.duckdb_temp,
+                session.heartbeat,
+                on_sample=session.on_sample if config.rss_hard_stop_bytes is not None else None,
+                on_heartbeat=session.on_heartbeat if config.pressure_reader is not None else None,
             )
             session.sampler.start()
             session.write_status(
@@ -1036,9 +1145,47 @@ def run_checkpointed_rotation(
                 if config.run_deadline_seconds is not None and time.monotonic() - session.started_monotonic > config.run_deadline_seconds:
                     _append_event(paths, {"event": "soft_deadline_reached", "session_id": session.session_id})
                     break
-                session.run_draw(connection, draw_index)
+                if session.stop_reason is not None:
+                    break
+                if config.preflight is not None:
+                    session.preflight_state, failures = config.preflight()
+                    if failures:
+                        _append_event(paths, {"event": "stopped_preflight", "session_id": session.session_id,
+                                              "failures": failures, "machine_state": session.preflight_state})
+                        session.write_status(state="stopped_preflight", preflight_failures=failures,
+                                             remaining_draws=len(set(range(target_draws)) - session.completed))
+                        return {"state": "stopped_preflight", "failures": failures, "run_directory": str(paths.root)}
+                try:
+                    session.run_draw(connection, draw_index)
+                except Exception:
+                    if session.stop_reason is None:
+                        raise
+                    _append_event(paths, {"event": "stopped_resource_hard_limit", "session_id": session.session_id,
+                                          "draw_index": draw_index, "reason": session.stop_reason})
+                    session.write_status(state="stopped_resource_hard_limit", stop_reason=session.stop_reason,
+                                         current_draw=None)
+                    return {"state": "stopped_resource_hard_limit", "reason": session.stop_reason,
+                            "run_directory": str(paths.root)}
                 new_draws += 1
+                if session.stop_reason is not None:
+                    break
+                if config.rss_review_bytes is not None:
+                    last = session.draw_telemetry[-1]
+                    peak = max(last["sampled_peak_rss_bytes"], last["measured_peak_rss_bytes_lifetime_to_date"])
+                    if peak > config.rss_review_bytes:
+                        _append_event(paths, {"event": "stopped_rss_review", "session_id": session.session_id,
+                                              "draw_index": draw_index, "peak_rss_bytes": peak})
+                        session.write_status(state="stopped_rss_review", review_peak_rss_bytes=peak,
+                                             remaining_draws=len(set(range(target_draws)) - session.completed))
+                        return {"state": "stopped_rss_review", "peak_rss_bytes": peak, "run_directory": str(paths.root)}
             remaining = sorted(set(range(target_draws)) - session.completed)
+            if remaining and session.stop_reason is not None:
+                _append_event(paths, {"event": "stopped_resource_hard_limit", "session_id": session.session_id,
+                                      "reason": session.stop_reason})
+                session.write_status(state="stopped_resource_hard_limit", stop_reason=session.stop_reason,
+                                     remaining_draws=len(remaining))
+                return {"state": "stopped_resource_hard_limit", "reason": session.stop_reason,
+                        "remaining_draws": remaining, "run_directory": str(paths.root)}
             if remaining:
                 session.write_status(state="stopped_resumable", remaining_draws=len(remaining))
                 return {"state": "stopped_resumable", "remaining_draws": remaining, "run_directory": str(paths.root)}
@@ -1084,7 +1231,9 @@ def _pid_alive(pid: int | None) -> bool | None:
     return True
 
 
-def read_run_status(run_directory: Path, *, verify: bool = False) -> dict[str, Any]:
+def read_run_status(
+    run_directory: Path, *, verify: bool = False, validator: Callable[..., dict[str, Any]] | None = None
+) -> dict[str, Any]:
     """Summarize a run from its files alone; optionally re-validate every checkpoint."""
     paths = RunPaths(Path(run_directory))
     report: dict[str, Any] = {"run_directory": str(paths.root)}
@@ -1121,7 +1270,7 @@ def read_run_status(run_directory: Path, *, verify: bool = False) -> dict[str, A
         for name in report["marker_directories"]:
             draw_index = _parse_draw_directory(name)
             try:
-                validate_draw_checkpoint(paths, draw_index, identity)  # type: ignore[arg-type]
+                validate_draw_checkpoint(paths, draw_index, identity, validator)  # type: ignore[arg-type]
                 valid.append(draw_index)
             except (CheckpointValidationError, IncompatibleRunError) as error:
                 rejected[name] = str(error)
