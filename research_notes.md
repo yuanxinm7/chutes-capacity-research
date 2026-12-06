@@ -569,3 +569,105 @@ Same definitions as Step 3c (reduction % uses real as denominator; excess % uses
 - **Random-minute:** not a causal decomposition of daily cycles versus surprise bursts.
 - **Monte Carlo uncertainty:** excludes uncertainty across windows, token treatment, workload measurement, and future traffic.
 - **Capacity, cost, and power:** token-demand excess is not yet an equivalent GPU-capacity, dollar, or power premium.
+
+## Step 4 proposal: expanded observation window — PENDING APPROVAL (December 6, 2026)
+
+Planning and documentation only. No remote metadata, trace record, or dataset was accessed; no extraction, filtering, randomization, or new empirical result was produced. Every figure below is either a fact already recorded in Steps 1.2–3d (marked **verified locally**) or a scaled estimate (marked **estimate**, with its basis). All existing artifacts — the request-level source, offered-demand and five token-scenario derivatives, the pilot, the seed-42 run directory with its 200 draws, `analysis_100_draws_snapshot/`, and `analysis_200_draws/` — remain immutable and are not regenerated or overwritten by anything proposed here.
+
+### 1. Recommended window and round compatibility
+
+- **Recommended window (normalized, half-open):** `[1970-01-29 00:00:00, 1970-03-12 00:00:00)`, 42 whole days = 60,480 minutes = six whole 7-day blocks = three whole 14-day blocks: W1 `[01-29, 02-12)` (the existing window), W2 `[02-12, 02-26)`, W3 `[02-26, 03-12)`. This extends forward only; the start, the selection rule, and the 28-day preceding baseline are unchanged.
+- **Verified locally (footer statistics, Steps 1.2–1.3):** shards 0–2 cover normalized `1970-01-01 00:00:00` through `1970-02-14 11:57:47.642273`; every one of their 408 row groups reports `rehash_round` min/max 1/1 with complete, non-overlapping, ordered `started_at` statistics. So round 1 is verified only through `1970-02-14 11:57:47`; W1, the baseline `[01-01, 01-29)`, and the first ~2.5 days of W2 lie inside it.
+- **Not verified (requires remote footer inspection):** whether round 1 continues to `1970-03-12 00:00:00`; the exact round-1 end; which shards/row groups cover `[1970-02-14 11:57:47, 1970-03-12)`. The release README documents 45 shards ordered by `started_at` but, as recorded in Step 1.2, gives no round boundaries or total time span. Shard 0 spans 18.6 normalized days, shard 1 13.9 days, shard 2 12.0 days (each about 136 row groups ≈ 136M rows), so per-day row density rose from about 7.3M to about 11.4M per day across shards 0–2; the remaining ~25.5 days therefore most plausibly need shards 3 and 4 and part of shard 5, possibly shard 6 if density keeps rising (**estimate**). The tail of shard 2 (row groups 107–135, plus straddling row group 106 filtered to `started_at >= 1970-02-12`) is also needed.
+- **Chute coverage after `1970-02-12`: unknown.** Footer `chute_id` min/max statistics cannot show whether `154ad01c-a431-5744-83c8-651215124360` continues to receive traffic. Coverage can be established only by the request-level extraction itself (Stage C validation below). A model retirement or traffic collapse inside W2/W3 is a real possibility and is a stop condition, not a reason to move the window.
+- **Identities never combined across rounds:** the window must end at or before the first round-2 timestamp. The scope predicate keeps `rehash_round = 1`, but because account IDs are rehashed between rounds the window itself — not just the predicate — must lie wholly in round 1.
+- **Predeclared length rule (fixed before any new metadata is read, independent of any outcome):** use 42 days if footer statistics show round 1 covers the full window. If round 1 ends earlier, use the longest whole multiple of 14 days starting `1970-01-29` that ends at or before the last whole normalized day of round 1 (28 days → `[01-29, 02-26)`, two 14-day blocks); if that is fewer than 28 days, stop and report. No window is chosen, shortened, or lengthened based on demand, burstiness, or rotation results.
+- **Shorter or longer?** 42 days is recommended: it is the shortest forward extension giving three nonoverlapping replications of the exact existing 14-day design and six whole weeks for 7-day-block designs, at roughly 2–3× the original extraction. 28 days gives only two replications (no spread estimate beyond a pair). 56+ days would add replications but roughly doubles acquisition again, increases exposure to round boundaries and model retirement, and stretches the trend problem below; it can be added later by the same procedure if approved.
+
+### 2. Baseline preservation
+
+- The reserved 28-day baseline `[1970-01-01, 1970-01-29)` precedes the 42-day window exactly as before, so it is preserved; it remains reserved and unread.
+- For the 14-day replications, the 28 days preceding W2 and W3 overlap W1/W2. That is acceptable for descriptive replication but means any later baseline-based forecasting step must not treat W2/W3 baselines as independent of earlier analysis windows. This is recorded, not resolved.
+
+### 3. Exact remote metadata needed (authorization requested; not fetched)
+
+To replace the estimates above with facts, the only remote access needed before any record-level read is the existing validated footer reader (`read_remote_parquet_metadata` / `map_shard_row_groups`, 1 MiB footer cap, no row-group data):
+
+1. Hugging Face file sizes (repository metadata/`HEAD`) for `data/trace/train-00003-of-00045.parquet` onward, at pinned revision `85722e694bf7bb8a5a5ccdf70424fa5998372467`.
+2. Footers of shards 3, 4, 5 and, only if shard 5's maximum `started_at` is below `1970-03-12`, shard 6 (stop at the first shard whose minimum `started_at` is at or after `1970-03-12` or whose row groups report any `rehash_round` other than 1). Per row group: row count, `started_at` min/max, `rehash_round` min/max, null counts, and compressed sizes of the 12 source columns.
+3. Shard 2's footer again only to sum exact compressed sizes for row groups 106–135 (already mapped once; not stored locally in machine-readable form).
+
+Expected transfer: about 0.2–0.25 MB per footer as measured for shard 0, so under 1.5 MB in total, at most 5 × 1 MiB by cap. This yields exact round-1 bounds through the window, the exact row-group list, exact projected compressed bytes, and the decision under the predeclared length rule. It does not reveal chute coverage.
+
+### 4. Resource estimates (all for the 28-day extension `[02-12, 03-12)` unless stated)
+
+Measured anchors (verified locally): the 14-day W1 12-field extract scanned 148 row groups holding about 147.7M all-chute rows; DuckDB reported 2,412,858,177 bytes scanned / 2,409,929,842 bytes read (engine metrics); a comparable 12-field extraction logged 2.412 GB in HTTP response headers; the ranking scan logged headers 28% above its compressed-column projection. The local source is 1,686,736,340 bytes for 103,445,671 DeepSeek rows (16.3 B/row). The primary derivative is 535,513,786 bytes for 50,003,370 account-minute rows; offered demand 178,178,809 bytes. Extraction 213 s DuckDB time; full local validation 493.5 s with 23.83 GB peak temporary disk and 2.46 GB peak RSS; filtering of five scenarios 881 s; ~5.25 s per four-experiment draw at 20,160 minutes with 2.34–2.38 GB `ru_maxrss` and zero temporary disk. Current free disk: about 213 GB (`df`, 208,025,816 KiB available); RAM 16 GiB.
+
+| Quantity | Estimate | Basis and uncertainty |
+|---|---|---|
+| All-chute rows in scanned row groups | 310–450M (≈310–450 row groups) | 11–16M rows/day × 28 days. Density trend extrapolated from three shards; exact after footer inspection. |
+| Remote projected compressed bytes (12 columns) | 5.0–7.3 GB | 16.3 B/all-chute row from W1. Remote volume scales with **all-chute** rows in overlapping row groups, not with DeepSeek rows or with duration. Exact after footers. |
+| HTTP transfer (response-header total) | 5.0–9.4 GB | Compressed bytes × 1.00–1.28 (observed range of header-to-projection ratios). Not a socket measurement; no hard in-flight cap is available. |
+| 7-column alternative (no TTFT/instance fields) | 2.5–3.6 GB compressed | W1 seven-column projection 1,185,571,209 bytes. A methodology change (narrower immutable source); not recommended, listed only as a cost option. |
+| DeepSeek rows extracted | 160–360M | Unknown DeepSeek share after W1 (W1: 70% of rows). Coverage collapse would make this lower. |
+| New local source Parquet (28 days) | 2.6–5.9 GB | 16.3 B/row × rows. Existing W1 source untouched. |
+| Primary derivative, 42-day combined | 1.4–2.4 GB | W1 535 MB plus 0.85–1.8 GB for 28 days (10.7 B/account-minute row; 80–170M rows). |
+| Required derivatives (primary 131072 + sensitivity 163840 + offered demand, 42-day) | 3.3–5.7 GB | The three other caps (128000, 256000, no-cap) are optional and would add 4–7 GB. |
+| Temporary disk | Extraction: ~0 measured, reserve 30 GB cap. Validation: ≤24 GB per 14-day block if run block-wise; 50–75 GB if done monolithically (exceeds the 30 GB DuckDB cap). | W1 validation peak 23.83 GB scaled by rows. Block-wise validation is required. |
+| Peak memory | 2.3–2.6 GB RSS (DuckDB 2 GB cap, one thread) | All measured steps were cap-bound at 2.29–2.46 GB. Larger inputs mean more spilling, not more RSS, if the cap holds; spill risk rises for the 42-day rotation group-by. |
+| Extraction time | 8–25 min | 11.3 MB/s DuckDB read rate in W1, network-variable; reserve a 2-hour timeout. |
+| Local validation | 20–40 min | 493.5 s for W1 scaled by rows; block-wise. |
+| Filtering (3 required scenarios, 42 days) | 30–60 min | 881 s for five W1 scenarios; scaled by rows ×(2.5–3.5) ×(3/5 scenarios, partially). |
+| Randomization: W2 and W3 replications, four experiments, 200 draws each | 20–35 min per window | 5.25 s/draw × row ratio 1.0–1.5. |
+| Randomization: 42-day whole-day + within-week-per-block, 200 draws | 25–45 min | Two experiments over 2.5–3.5× the W1 rows. |
+| Draw checkpoints and analyses | 1–2 GB | W1 200 draws: 265 MB. |
+| Total new persistent storage (required set) | about 7–14 GB | Source extension + required derivatives + runs; +4–7 GB if optional caps are rebuilt. Well within free disk. |
+
+### 5. Proposed extraction and validation sequence
+
+- Stage A (needs approval): footer inspection exactly as §3; record bounds and exact compressed projection; apply the predeclared length rule; report; stop.
+- Stage B (needs approval): commit a locked plan (`plans/step_4_window_extension_extract_plan.json`) with revision, chute, `rehash_round = 1`, `[1970-02-12, end)`, exact shard/row-group list, the 12-column projection identical to the W1 source, and a transfer warning threshold set from Stage A's exact projection. Synthetic preflight only.
+- Stage C (needs approval): one remote extraction of the extension into a new immutable source file (no append to, or rewrite of, the W1 source). Then local validation: full PyArrow read; schema identical to W1; scope predicates; zero duplicate `invocation_id` within the extension and zero overlap with W1 IDs; minimum `started_at >= 1970-02-12`; daily scoped request counts, valid/invalid-account counts, and distinct accounts per normalized day reported for all days. **Stop rule:** any day with zero scoped requests, any missing-token or validity profile materially different from W1, or any round inconsistency is reported for a decision before filtering.
+- Stage D (needs approval): build 42-day derivatives (primary, 163840, offered demand) from the two sources, block-wise per 14-day block, with W1 slice reconciliation: the W1 portion must reproduce the existing primary derivative's account-minute rows and totals exactly (63,883 accounts; 98,760,905 requests; 730,946,724,549 input; 40,476,160,011 output). Same validity rules and the `it <= 131072` primary cap; 163840 required sensitivity; offered demand counts all scoped invocations.
+- Stage E (needs approval): robustness runs (§6), each in a new run directory with its own run identity.
+
+### 6. Robustness design (not implemented)
+
+Replication across windows (W1, W2, W3) measures how the real-versus-shifted contrast varies with the observed period; it has n = 3 and supports a reported range and per-window values, not a confidence interval. Monte Carlo repetition (draws within one window and design) measures only randomization noise around one window's counterfactual distribution. Both are reported separately; neither covers token-treatment, measurement, or future-traffic uncertainty.
+
+| Analysis | Window(s) and minutes | Offsets | Identities and eligibility | Quantiles | Conservation | Seeds |
+|---|---|---|---|---|---|---|
+| A. Three 14-day replications, existing four experiments | W1, W2, W3; 20,160 each | Exactly as approved: whole-day U{0..13} days circular; top-10 fixed; random-minute = whole-day + U{0..1439}; within-week U{0..6} days per 7-day half | Accounts with ≥1 valid request in that window under the window's own filtering; ordered by ascending `user_id`; top-10 by that window's input-token sum (ties by `user_id`), recomputed per window | Exact `x_(19959)` full; `x_(9980)` per half | Global per window; per half for within-week | W1 reuses the existing seed-42 run unchanged (no rerun). W2, W3: distinct predeclared master seeds (proposed 4202, 4203) so streams are not silently reused across different account populations |
+| B. 42-day whole-day rotation | 42-day; 60,480 | U{0..41} days, circular over 42 days | Eligible over the 42 days; one ascending `user_id` order | Exact `x_(59876)` full (605 values at or above p99); per 7-day block `x_(9980)`; per 14-day block `x_(19959)` as secondary | Global only (mass moves between blocks) | Proposed 4242 |
+| C. 42-day within-week rotation per 7-day block | 42-day; six 10,080-minute blocks | Independent U{0..6} days per account per block, circular within block | As B | As B | Global and every 7-day block | Proposed 4242 (separate named streams per block, `block_1`…`block_6`) |
+| D. Weekly-phase-preserving offsets | 42-day | U{0,7,14,21,28,35} days, circular over 42 days (preserves normalized weekday phase without knowing calendar weekdays) | As B | As B | Global | Proposed 4242, own named stream |
+| E. Random-minute sensitivity | 42-day | B's whole-day offset + U{0..1439} minutes | As B | As B | Global | Coupled to B as in W1 |
+| F. Top-10-fixed sensitivity | 42-day | B's offsets; top 10 by 42-day input tokens held at 0 | As B; top 10 over 42 days | As B | Global | Coupled to B |
+| G. Trends and concentration diagnostics (descriptive, no randomization) | Per day and per 7-day block | n/a | Daily/weekly requests, tokens, active accounts, top-1/top-10 shares per block | Real per-block p99 | n/a | n/a |
+
+- **Trend caveat:** B, D, E and F wrap the last weeks onto the first. Any growth or decline across 42 days becomes part of the contrast, more strongly than in 14 days. C preserves weekly-level trends and account-level weekly totals, so A (per-window) and C are the trend-robust comparisons; G reports the trend so readers can judge B.
+- **Order statistics:** all use `x_(ceil(0.99n))` computed with integer arithmetic; MCSE and convergence rules unchanged (documented rule; the proposed sequential/half-width criterion from Step 3d remains a proposal).
+- **Token treatment:** every analysis uses the primary `it <= 131072` derivative with unchanged validity rules; the 163840 sensitivity is required for A and C (100 or 200 draws, same seeds and offsets, so differences are paired). Offered-demand diagnostics are reported for every window; sources stay immutable.
+- **Recommended minimal initial set:** G; A (W2 and W3 at 200 draws each, four experiments; W1 reused); C at 200 draws; B at 200 draws; and the 163840 sensitivity for A's whole-day/within-week and for C. D, E and F are second-tier, run only on separate approval after the minimal set is reviewed.
+
+### 7. Code reuse assessment (no code changed)
+
+- Reusable as is: remote footer reader and row-group mapper; full-extract runner pattern (supervision, limits, HTTP logging, profile capture, no-overwrite, checksum) with a new locked plan; `aggregate_filtered_token_scenarios` validity/cap logic; `order_statistic_quantile`, summaries, paired differences, convergence helpers; the checkpointed runner's resumption, identity, checkpoint, and telemetry machinery.
+- Needs small, testable generalization: `aggregate_filtered_token_scenarios` takes one `source_path` (needs a list of sources or a block-wise driver); `compute_account_rotation_draw` rejects anything other than 14 days; `make_account_rotation_offsets` hardcodes two halves; `EXPECTED_DRAW_PERIODS`, the launcher's fixed window/derivative/SHA constants, and the analysis script's 20,160-minute and half-window assumptions are 14-day-specific. A per-block within-week generator and a weekly-phase offset generator would be new code. The 14-day path must stay byte-identical (regression test: reproduce W1 draw 0, 49, 199 checkpoints exactly). Implementation fingerprint and run identity change for new designs; the existing seed-42 run is not resumed with new code.
+
+### 8. Interpretation and remaining uncertainties
+
+- Expanded-window results are descriptive counterfactual contrasts, not upper or lower bounds on any benefit, and not equivalent GPU, cost, or power estimates. Windows were fixed by the predeclared rule above; none will be chosen or dropped for producing stronger or weaker effects. Results from all three windows are reported.
+- Open: round-1 extent beyond `1970-02-14 11:57:47`; shard/row-group coverage and exact bytes; DeepSeek-V3-0324 coverage and population drift in W2/W3; whether the W1 missing-token and over-cap profile holds later; per-day density growth; spill behavior of 42-day rotations under the 2 GB cap; calendar weekdays remain unidentifiable, so "weekly phase" means normalized 7-day phase only.
+
+### 9. Staged plan and approval gates
+
+| Gate | Action | Network | Output |
+|---|---|---|---|
+| 0 (this proposal) | Approve or revise window, length rule, seeds, minimal set | None | — |
+| A | Footer inspection of shards 3–6 and shard 2 tail (≤1.5 MB expected) | Metadata only | Round bounds, row-group list, exact bytes; length-rule outcome; stop |
+| B | Locked extraction plan + synthetic preflight; code generalization with regression tests | None | Plan JSON, tests |
+| C | Single extraction of the 28-day extension + local validation + coverage report | Record-level, 5–9.4 GB estimated | New immutable source; stop on coverage/round issues |
+| D | Block-wise 42-day derivatives (131072, 163840, offered) + W1 reconciliation | None | Derivatives; stop on any mismatch |
+| E1 | Minimal robustness set (G, A, B, C, 163840 for A/C) | None | Runs and analyses |
+| E2 | Second-tier D, E, F | None | Only on separate approval |
