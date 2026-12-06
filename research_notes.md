@@ -2638,3 +2638,143 @@ Shards are inspected in ascending order. The run stops after the shard containin
 - **Model metadata retrieval (pending approval):** `data/chute_models.parquet` at the pinned revision, previously 199,541 bytes. Step 1.4c used one `HEAD` and one range `GET`.
 - **Proposed budgets** (1.5× exact bytes, above the largest observed ratio): round 3 window 0.95 GB, round 4 window 0.70 GB, metadata 0.25 MB; cumulative 1.65 GB. These are below the provisional 1.3 GB per window and 2.6 GB cumulative.
 - The machine-wide received-bytes interruption monitor counts unrelated traffic and can overshoot while transfers are in flight. It is not an exact HTTP byte cap.
+
+## Step 6 Gate B: four-field screening of the locked round-3 and round-4 windows (December 6, 2026; Gate A results approved; executed under the Gate B authorization)
+
+### Decisions recorded with this authorization
+
+- **Gate A is approved and complete; it was not repeated.** That covers rounds 3 and 4, the observed start of round 5, the boundaries, the locked windows, the round-1 calibration and the revised estimates.
+- **B3c extensions are deferred.** No W1–W3 extension (400 / 425 / 600 draws) and no full-window extension (1,900 draws). The existing 100-draw round-2 and 200-draw round-1 results stand unchanged. The convergence reports and their outstanding p99 precision failures are kept as they are. The convergence criterion is not loosened, and convergence of all outcomes is not claimed. Any future targeted draws need a p99-precision justification and separate approval. B3d is unchanged.
+- **Screening criteria are unchanged from the prospective definitions** (primary / secondary / near-threshold / 1% invalid-account flag / ranking / shortlist). The round-1 calibration (both seven-day DeepSeek-V3-0324 halves primary) is the reference profile. The criteria are operational screening thresholds, not scientific boundaries.
+
+### Implementation (commit `e091121`)
+
+- **`src/gate_b_screening.py`** (local computation only):
+  - Exact metrics from retained aggregates, computed two independent ways: DuckDB SQL (primary) and PyArrow/NumPy (validation).
+  - Weekly distinct accounts come from full-window per-account counts, never from sums of daily or hourly counts.
+  - Concentration uses valid-account invocation rows as the denominator. Top-10 uses all accounts when a chute has fewer than ten. HHI is Σc²/V², and effective accounts are 1/HHI. Concentration is undefined (not qualifying) when V = 0.
+  - Full 7-day and 168-hour grids, zero periods included. Daily median is the ordinary median of 7 values. Hourly median is the midpoint median, with the order statistic also reported. Busiest 24 individual hours are ranked by observed rows, with ties broken by earlier timestamp.
+  - Thresholds and near-threshold limits are compared with exact integer/`Fraction` arithmetic. Primary candidates are not counted again as secondary. A coverage failure is never a near miss.
+  - Metadata matching keeps unmatched and duplicate-key chutes (reported as ambiguous, not joined). It lists other chutes that share a model name, and never merges them.
+  - Service type is labelled from prior Step 1.4d evidence only when the chute_id **and** the pinned metadata name both match. Otherwise it is `unverified`; nothing is inferred from names.
+- **`src/gate_b_execution.py` + `scripts/run_gate_b_screening.py`**:
+  - **Locked plan:** reproduced from the hash-verified Gate A metadata on every load.
+  - **Metadata retrieval:** through the Gate A budgeted transport.
+  - **Scans:** one detached sequential process (metadata → round 3 → round 4 → report).
+  - **Durable state:** markers `STARTED` / `SCAN_COMPLETE` / `COMPLETE` / `STOPPED`. A verified scan is reused and never repeated. An incomplete remote attempt stops for review, because no retries are authorized.
+  - **Before each scan:** machine gate, footer source-identity check of every planned column chunk, DuckDB HTTP log, profile, internal monitor and external sampler.
+  - **Scan query:** a single `COPY` of the exact aggregate `count(*)` grouped by valid `chute_id` × valid `user_id` × `date_trunc('hour', started_at)`. Invalid identifiers are replaced by status codes (`null` / `blank`). The predicate is `started_at >= start AND started_at < end AND rehash_round = r`. The raw aggregate is split locally into three retained artifacts and then deleted. No request-level relation, raw invalid identifier or individual timestamp is persisted.
+- **Tests:** 33 synthetic tests in `tests/test_gate_b_screening.py`:
+  - **Fixture:** a hand-checked 12-field, two-shard trace.
+  - **Window and projection:** half-open window and round filtering, and a four-field projection verified from the DuckDB profile.
+  - **Accounting:** validity buckets with no raw invalid values retained; cross-shard, cross-hour and cross-day account de-duplication; conservation.
+  - **Metrics:** concentration with fewer than ten accounts, HHI and effective accounts, undefined concentration, grids, both median conventions, zero periods and busiest-hour tie-breaking.
+  - **Classification:** primary and secondary boundaries, the near-threshold rule, the invalid flag, ranking ties and the shortlist.
+  - **Metadata:** unmatched, ambiguous and shared-name chutes.
+  - **Subdivision merge.**
+  - **Safeguards:** transfer, RSS and pressure interruption; budget overrun and full-file reads stopping for review; the machine gate waiting without relaxing; marker tamper detection.
+  - **Metadata retrieval:** range, LFS and Git identity, schema and budget, with discrepancies stopping the run.
+  - **End-to-end run and resumption:** completion, then no remote repeat; an incomplete attempt or a previous stop requires review.
+  - **Regressions:** the plan reproducing the approved windows from Gate A metadata, and both round-1 halves remaining primary under the exact classifier.
+  - Full suite: **179 passed** (three consecutive runs).
+- **Locked plan:** `plans/step_6_gate_b_screening_plan.json`, SHA-256 `b1417e98b8cabf875f2b08ae0b89f40f3295d7cce005c7166b846904c202e4e8`.
+  - **Windows:** row groups, exact bytes, baselines (reserved, never acquired) and footer row bounds.
+  - **Budgets:** round 3 950,000,000; round 4 700,000,000; metadata 250,000; total 1,650,250,000 bytes.
+  - **Safety margin:** each scan is interrupted when machine-wide received bytes exceed budget − 50,000,000 (900,000,000 / 650,000,000). Planned high transfer was 794,471,261 / 553,926,860 bytes (exact projection × 1.28 + 2 MB). The margin allows for sampling delay (0.5 s) and an in-flight request. B1 showed machine-wide received bytes running about 5% above logged HTTP bytes.
+  - **Resources:** AC power; at least 2.5 GiB available memory; pressure not critical; free disk at least 40 GB; no duplicate processes; background traffic at most 2 MB/s (waits of up to 6 h, never relaxed); DuckDB 2 GB / 1 thread / 30 GB temp; RSS review at 4 GiB and hard stop at 6 GiB; critical-pressure stop; 1 h timeout.
+  - **Identity:** criteria, artifact identities, code fingerprints, and a size + SHA-256 snapshot of 3,069 preserved files (`preservation_snapshot_before.json`, SHA-256 `7fc87514…b262`).
+
+### Execution (16:56:52–16:59:24Z, one detached session, no stop, no retry, no review item)
+
+- **Pre-scan machine state** (both scans): AC power; available memory 3.05 / 2.89 GB; pressure level 2 (warn); swap 6.09 GB used of 7 GB (recorded, not a gate); background traffic 34–38 KB/s; no duplicate processes.
+- **Model metadata:** `data/chute_models.parquet` at revision `85722e69…`.
+  - **Requests:** one `paths-info` POST plus one range GET `bytes=0-199540`, which returned 206 with `Content-Range: bytes 0-199540/199541` after one 302 hop to `us.aws.cdn.hf.co`.
+  - **Transfer:** response bodies totalled **199,846 bytes** (budget 250,000), including the 199,541-byte artifact.
+  - **Identity:** SHA-256 `13a15bcfaf3603fe75cfe559e823a5dabd1255b1122eb241cbf4a888a92b2637` equals the repository's LFS object ID.
+  - **Contents:** schema and 4,558 rows / 1 row group match the earlier footer review. There are no duplicate or null `chute_id` keys.
+  - Stored Git-excluded at `outputs/step_6_gate_b/metadata/`. This is the pinned dataset table, not the paper-code CSV.
+
+| | Round 3 | Round 4 |
+|---|---:|---:|
+| Window (10,080 min) | `[1970-06-21, 1970-06-28)` | `[1970-09-20, 1970-09-27)` |
+| Footer identity check | 644 column chunks (shards 21, 22) | 444 column chunks (shards 34, 35) |
+| DuckDB row groups scanned / planned | 161 / 161 | 111 / 111 |
+| In-window invocation rows (aggregate = DuckDB rows scanned) | **159,739,734** | **109,699,784** |
+| Footer bounds [interior, overlapping] | [159,233,959, 161,236,903] | [109,160,240, 111,163,184] |
+| Logged HTTP (GET `Content-Length`; 554 / 446 range GETs, all 206; 4 HEADs; 0 full-file GETs) | **802,326,316** | **551,039,981** |
+| Exact projection; ratio | 619,118,172; 1.296 | 431,192,859; 1.278 |
+| Budget; interruption threshold | 950,000,000; 900,000,000 | 700,000,000; 650,000,000 |
+| Machine-wide received bytes (context; includes TLS, headers, other traffic) | 850,210,816 | 585,468,928 |
+| Query / scan unit time | 69 s / 70.9 s | 60 s / 62.4 s |
+| Peak RSS (sampled; ru_maxrss) | 722 MB; 722 MB | 1.215 GB; 1.234 GB |
+| DuckDB temp peak; max pressure | 0; 2 | 0; 2 |
+| Retained aggregates (account-hour rows; bytes) | 1,081,560; 2,002,414 | 1,270,658; 2,171,572 |
+| Invalid-account rows; invalid-chute rows | 0; 0 | 0; 0 |
+| Distinct valid accounts across all chutes | 25,699 | 23,089 |
+
+- **Total newly logged Gate B transfer: 1,353,566,143 bytes**, against 1,650,250,000 authorized. Round 3's ratio (1.296) slightly exceeded the 1.28 planning ratio, so its logged HTTP was 7.9 MB above the planned high. It stayed 147.7 MB below budget, and machine-wide bytes peaked 49.8 MB below the interruption threshold.
+- **Independent validation** (DuckDB versus PyArrow from the retained aggregates, no remote access): identical metrics for every chute, identical ranking, classification and metadata matching. Totals equal the scan manifest, and there are zero duplicate account-hour keys. The validation verifies conservation, distinct counts, invalid accounting, concentration and denominators, classification and ranking. It relies on the one remote scan for the projection, the predicates and the validity coding, which are supported by footer bounds, DuckDB scan counts and the footer identity check. It cannot verify unique invocations (`invocation_id` not read) or missing-token status.
+- **Preservation:** all 3,069 snapshotted files are unchanged. The only addition is the new plan file.
+
+### Screening results
+
+| | Round 3 | Round 4 |
+|---|---:|---:|
+| Observed chute_ids (all kept in the ranking) | 261 | 491 |
+| Primary / secondary / near-threshold | **1** / 0 / 0 | **1** / 0 / 0 |
+| Uncertain account validity (> 1% invalid) | 0 | 0 |
+| Unmatched / ambiguous metadata | 139 / 0 | 183 / 0 |
+
+**Primary candidates** (each the rank-1 chute of its round):
+
+| | Round 1 first half | Round 1 second half | **Round 3: `154ad01c…` DeepSeek-V3-0324** | **Round 4: `0df3133d…` DeepSeek-V3-0324-TEE** |
+|---|---:|---:|---:|---:|
+| Distinct valid accounts | 48,650 | 58,029 | 14,261 | 13,664 |
+| Valid-account rows (denominator) | 43,637,365 | 59,808,306 | 13,392,992 | 6,888,313 |
+| Largest-account share | 10.11% | 8.22% | **19.75%** (2,644,648 rows) | 6.54% (450,516) |
+| Top-10 share | 14.71% | 12.87% | 32.31% | 8.42% |
+| HHI / effective accounts | 0.01093 / 91.5 | 0.00786 / 127.3 | 0.04333 / 23.1 | 0.00448 / 223.1 |
+| Median (min–max) daily accounts | 33,486 (29,655–36,472) | 40,102 (36,595–42,019) | 11,100 (10,855–11,245) | 10,166 (9,815–10,409) |
+| Hourly median / max accounts | 9,711 / 11,832 | 11,677.5 / 13,801 | 3,148 / 4,059 | 2,787 / 3,391 |
+| Busiest-24-hour share; zero hours | 16.5%; 0 | 16.7%; 0 | 16.3%; 0 | 16.5%; 0 |
+| Metadata / `supported_gpus` | — | — | matched / `['h200']` | matched / `['h200']` |
+| Service type | verified (Step 1.4d) | verified | **verified text generation** (same chute_id and name as Step 1.4d) | **unverified** (new chute_id; no prior evidence) |
+
+- **Round 3, DeepSeek-V3-0324** (the same chute_id as the motivating workload): primary, but close to the line. The largest account holds 19.75% of valid-account rows; the exact threshold is ≤ 2,678,598 rows, a margin of 33,950 rows. Its effective-account count (23.1) is about 4–5× lower than round 1's (91.5 / 127.3), and it has about a quarter of the accounts. The population is large and sustained (no zero hours; daily accounts 10.9–11.2k), but concentration is materially higher than in the original workload.
+- **Round 4, DeepSeek-V3-0324-TEE:** primary with wide margins. Its concentration is lower than round 1's: effective accounts 223 (1.75–2.44× round 1) and top-10 share 8.4%. Accounts are about a quarter of round 1's. Chute `154ad01c…` is **not observed** in the round-4 window, and no round-4 chute carries the exact name `deepseek-ai/DeepSeek-V3-0324`. The shared name stem does not establish the same model, deployment or service type; this chute's service type remains unverified.
+- **No secondary or near-threshold chutes.**
+  - Round 3 rank 2 (`zai-org/GLM-4.5-Air`, 5,013 accounts) fails the top-10 share (65.2%, beyond the 55% near limit).
+  - Round 4 ranks 2–3 (`DeepSeek-V3.2-TEE` 4,241; `DeepSeek-R1-0528-TEE` 3,791) fail only on account count, and by more than 10% (secondary threshold 5,000).
+- **Concentration across chutes (descriptive):** round 3's most active account (`u3_…`, within-round pseudonym) contributes about 54M rows across 57 chutes, about 34% of all round-3 rows. This is not linked to any account in another round.
+- **Artifacts** (Git-excluded, `outputs/step_6_gate_b/`, 9.1 MB). SHA-256:
+
+  | File | SHA-256 |
+  |---|---|
+  | `round_3/account_hour.parquet` | `ab616ad6…7a27` |
+  | `round_4/account_hour.parquet` | `180db092…74c0ef` |
+  | `round_3/screening.json` | `5197bad2…e9f6` |
+  | `round_4/screening.json` | `0a39504e…044b` |
+  | `round_3/scan_manifest.json` | `45636411…a1` |
+  | `round_4/scan_manifest.json` | `3cef3f8a…2e6e` |
+  | `report/screening_report.json` | `954be098…618a7f` |
+  | `report/ranking_round_3.parquet` | `4cc4479b…b6009` |
+  | `report/ranking_round_4.parquet` | `01cde22f…a1dec1a13` |
+  | `metadata/chute_models.parquet` | `13a15bcf…2b2637` |
+
+  The four invalid-bucket files are empty (0 rows). Each unit's `COMPLETE.json` holds the full sizes and hashes.
+
+### Interpretation and recommended next step (requires separate approval)
+
+- **Answer to the screening question:** yes, narrowly. Each predefined later-round window contains exactly one chute with a large, sustained, diversified observed account population under the unchanged criteria. This does not show that the rush-overlap effect replicates.
+- **Limitations that remain:**
+  - Accounts are within-round pseudonyms, not verified customers. They are not independent demand sources and are not linked across rounds.
+  - Weekly distinct accounts do not measure simultaneous activity.
+  - Invocation-row diversity is not token-demand or GPU-work diversity. Rows may include failed or rate-limited requests, and missing-token status is not identified by the four fields.
+  - The March 31 discontinuity's cause remains unknown. Account diversity is not established as a causal driver of the alignment contrast.
+  - The negative result for every other chute applies only to these windows and criteria.
+- **Proposed minimal candidate set for any subsequent investigation:**
+  1. Round 3 `154ad01c…` (DeepSeek-V3-0324): the same chute_id as the original workload and verified text generation, which reduces model-identity differences. It is near the largest-share threshold and markedly more concentrated than round 1, and other workload and platform conditions are uncontrolled.
+  2. Round 4 `0df3133d…` (DeepSeek-V3-0324-TEE): the most diversified candidate, but its service type and relation to the original chute are unverified. Verification from reliable sources would be needed before using it as a text-generation workload.
+
+  The choice is based only on screening metrics and metadata reliability, not on any anticipated alignment outcome.
+- **Not authorized and not done:** service-type verification, token-field acquisition, baseline acquisition, filtering, further aggregation, randomization and any further round inspection.
