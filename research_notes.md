@@ -2778,3 +2778,241 @@ Shards are inspected in ascending order. The run stops after the shard containin
 
   The choice is based only on screening metrics and metadata reliability, not on any anticipated alignment outcome.
 - **Not authorized and not done:** service-type verification, token-field acquisition, baseline acquisition, filtering, further aggregation, randomization and any further round inspection.
+
+## Step 6 Gate C: candidate locking, TEE verification and 14-day acquisition planning (December 6, 2026)
+
+**Outcome:** acquisition **not started**, for either candidate. Every Section 14 condition holds except one: the round-4 chute's service type (text generation) could not be verified for the exact historical chute. The user's rule forbids acquiring a single candidate alone, so the round-3 candidate was not acquired either. No dataset request was made in Gate C. Gate B was not repeated.
+
+### Implementation (local only)
+
+- **Code:**
+  - [gate_c_planning.py](src/gate_c_planning.py): candidate locking; window verification; plan construction; estimates; combined budget; comparison; Section 14 check.
+  - [plan_gate_c.py](scripts/plan_gate_c.py): driver for the above.
+  - [test_gate_c_planning.py](tests/test_gate_c_planning.py): 9 synthetic tests.
+  - The full suite passes (188 tests).
+- **Plan builder:** `blockwise_extraction.build_acquisition_plan` / `verify_plan` is reused **unchanged** (two seven-day blocks). The only Gate C-specific value is the plan's `cumulative_http_hard_bytes`, set to 1.35 × the candidate's exact block projection and re-verified. A future run would reuse `run_blockwise_extraction` with a plan path and SHA. The round-2 launcher hard-codes its own plan, so a thin launcher would be needed; that launcher has not been written.
+- **Inputs (all hash-verified):**
+  - Gate A plan and artifacts, plus shard records 21–23 and 34–36.
+  - Gate B plan, per-round `COMPLETE.json` file hashes, screening report and pinned metadata.
+  - The round-2 plan.
+  - The round-1 calibration.
+  - The round-2 B2 accounting files (read-only).
+- **Report:** `outputs/step_6_gate_c/planning_report.json`, SHA-256 `bb0b2226…7e4bac`, Git-excluded.
+- **Preservation:** 3,113 files under `outputs/`, `plans/` and `reference/` were unchanged before and after the run.
+
+### 1–3. Locked candidates (separate services, separate account spaces)
+
+| | Round 3 | Round 4 |
+|---|---|---|
+| chute_id | `154ad01c-a431-5744-83c8-651215124360` | `0df3133d-c477-56d2-b4db-f2093bb150a1` |
+| Metadata name | `deepseek-ai/DeepSeek-V3-0324` | `deepseek-ai/DeepSeek-V3-0324-TEE` |
+| Pinned metadata row | invocation_count 1,472,222; price 22.0; `['h200']` | invocation_count 1,476,390; price 22.0; `['h200']` |
+| Provenance | `data/chute_models.parquet` @ `85722e69…`, SHA-256 `13a15bcf…2b2637` | same |
+| Same chute as round-1/round-2 extracts | **yes** (exact chute_id) | no |
+| Present in the other screened round | no | no |
+| Service type | verified text generation (Step 1.4d) | **unverified** (see 4) |
+| Gate B rank / status | 1 / primary | 1 / primary |
+
+- The seven-day screening statistics are those recorded under Gate B. They are copied into the report without recomputation.
+- `supported_gpus` is catalogue metadata, not serving hardware.
+- No other candidate was introduced.
+
+### 4. Round-4 TEE service-type verification (retrieved December 6, 2026)
+
+**Evidence about the exact historical chute: none found.**
+
+- **Pinned metadata:** contains only the name, `invocation_count`, price and `supported_gpus`. It has no template, model revision, context limit or TEE flag.
+- **Live API:** `https://api.chutes.ai/chutes/0df3133d-…` and `https://chutes.ai/app/chute/0df3133d-…` return 404. The current public listing has no chute named DeepSeek-V3-0324 or DeepSeek-V3-0324-TEE. The same 404 result applies to `154ad01c`.
+- **Internet Archive:** the availability API reports no snapshot of the `api.chutes.ai` chute record. CDX queries for the chute record, app page, chute subdomain and `llm.chutes.ai/v1/models` could not be run, because `web.archive.org` is not reachable by the fetch tool. That search is therefore **incomplete**, not negative.
+- **Platform documentation (current, not historical):**
+  - `https://chutes.ai/tee` is undated ("© 2026"). `https://chutes.ai/docs/core-concepts/security-architecture` covers the same ground.
+  - TEE means Intel TDX confidential VMs with NVIDIA confidential-computing GPU passthrough, plus remote attestation and end-to-end encryption.
+  - The docs advise identifying TEE chutes by the `confidential_compute` flag, not the `-TEE` suffix.
+- **chutes-api public code** (commit `3b5609f`, after the trace period):
+  - `confidential_compute = chute.tee` in the model listing.
+  - A `<repo>-TEE` lookup fallback.
+  - Invocation-router rewrites of some base models to `-TEE` variants. V3-0324 is not among them.
+  - `migrate_to_tee.py` sets `tee=True` on existing chutes.
+  - The code contains no occurrence of `0df3133d` or `DeepSeek-V3-0324-TEE`.
+- **Analogue only:**
+  - The current `deepseek-ai/DeepSeek-V3.2-TEE` chute `398651e1-…` is a vLLM-template, `tee: true` text-generation chute, created 2025-12-16.
+  - The same chute_id appears at rank 2 of the round-4 Gate B ranking. This suggests dataset chute IDs are platform chute IDs.
+  - It says nothing about `0df3133d`. It is recorded as an observation and was **not** used for selection or for any calendar mapping.
+- **Model-level vs exact-chute evidence:** the DeepSeek-V3-0324 model is a text-generation LLM. Nothing establishes which weights, revision, tokenizer, context limit, engine or request type the historical `-TEE` chute served.
+- **Conclusion: unresolved.**
+  - It is plausibly a confidential-compute deployment of DeepSeek-V3-0324 serving text generation. That rests on the name and on analogues, which the protocol forbids relying on.
+  - **Missing evidence:**
+    1. A historical record of chute `0df3133d`: template, model name and revision, engine args, `tee` flag, dates.
+    2. An archived `/v1/models` entry with its context length.
+    3. Confirmation that it served the same request type and tokenizer as `154ad01c`.
+  - **Possible sources, not attempted:**
+    - The CDX API, run from a client that can reach `web.archive.org`.
+    - The Chutes authenticated `/chutes/<id>/evidence` endpoint, which needs an API key.
+    - The dataset authors. They are not to be contacted at this stage.
+
+### 5. 14-day windows (Gate A footer metadata only, no new requests)
+
+| | Round 3 [06-21, 07-05) | Round 4 [09-20, 10-04) |
+|---|---|---|
+| Minutes | 20,160 | 20,160 |
+| Containing pure-round segment | `s15:rg122`–`s30:rg088` (05-23 20:19 → 08-22 19:33) | `s30:rg090`–`s41:rg073` (08-22 20:48 → 11-20 18:31) |
+| Margin after window end | 48.8 days | 47.8 days |
+| Mixed/other-round row groups overlapping | 0 | 0 |
+| Metadata anomalies | 0 | 0 |
+| Largest adjacent gap in window | 0.038 s | 0.043 s |
+| Overlapping row groups | 286 (s21 73–135, s22 0–135, s23 0–86) | 219 (s34 66–135, s35 0–135, s36 0–12) |
+| Boundary row groups extending outside | `s21:rg073`, `s23:rg086` | `s34:rg066`, `s36:rg012` |
+
+- Both windows are **contained**.
+- Preserved baselines were not acquired: round 3 [05-24, 06-21) and round 4 [08-23, 09-20).
+- No second-week traffic was inspected.
+
+### 6. Candidate comparison (Gate B aggregates; round-1 calibration; round-2 B2 accounting)
+
+| Seven-day metric | R3 `154ad01c` | R4 `0df3133d` | R1 first half | R1 second half |
+|---|---:|---:|---:|---:|
+| Invocation rows | 13,392,992 | 6,888,313 | 43,637,365 | 59,808,306 |
+| Share of all in-window rows | 8.38% | 6.28% | — | — |
+| Nominal distinct accounts | 14,261 | 13,664 | 48,650 | 58,029 |
+| Largest-account share | 19.75% | 6.54% | 10.11% | 8.22% |
+| Top-10 share | 32.31% | 8.42% | 14.71% | 12.87% |
+| HHI / effective accounts (1/HHI) | 0.0433 / 23.1 | 0.00448 / 223.1 | 0.0109 / 91.5 | 0.00786 / 127.3 |
+| Rows per account (mean) | 939 | 504 | 897 | 1,031 |
+| Median daily accounts (min–max) | 11,100 (10,855–11,245) | 10,166 (9,815–10,409) | 33,486 | 40,102 |
+| Daily accounts OLS slope (relative to mean) | −0.28%/day | −0.15%/day | — | — |
+| Daily rows, second-half / first-half ratio | 1.003 | 1.014 | — | — |
+| Hourly median accounts (midpoint / order stat) / max | 3,148 / 3,144 / 4,059 | 2,787 / 2,785 / 3,391 | 9,711 | 11,677.5 |
+| Hourly max / median | 1.29 | 1.22 | — | — |
+| Hourly accounts, second-half / first-half ratio | 0.998 | 1.060 | — | — |
+| Zero days / zero hours | 0 / 0 | 0 / 0 | 0 / — | 0 / — |
+| Busiest-24-hours share | 16.27% | 16.49% | 16.55% | 16.74% |
+| Invalid-account rate | 0 | 0 | 0 | 0 |
+
+- **Round-2 context.** Validated B2 accounting gives offered rows / distinct offered valid accounts for each week:
+
+  | Week | Offered rows | Distinct accounts |
+  |---|---:|---:|
+  | b1 | 69.1 M | 124,356 |
+  | b2 | 40.8 M | 93,710 |
+  | b3 | 32.1 M | 9,963 |
+  | b4 | 27.4 M | 10,933 |
+  | b5 | 26.9 M | 11,299 |
+  | b6 | 28.6 M | 11,470 |
+
+  - Concentration measures are not available without reprocessing, so none were computed.
+  - Both candidates' nominal account counts (13.7–14.3k) are close to round-2 weeks b3–b6. They are about one quarter of round 1's.
+- **Nominal vs effective accounts.**
+  - Nominal accounts count within-round identifiers that have at least one valid row.
+  - Inverse-HHI counts how many equal-share accounts would give the same concentration of **invocation-row shares**. It is not a count of independent demand sources.
+  - Round 3's rows are dominated by one account with about 20% of rows and a top 10 holding 32%, giving 23 effective accounts. Round 4 is about ten times less concentrated, at 223 effective accounts.
+  - Neither measure says whether accounts are distinct users, customers or independent workloads.
+- **Trends.** Both candidates are flat within the week: daily slopes are under 0.3% per day, and there are no zero days or hours. Seven days cannot show second-week behaviour.
+
+### 7. Acquisition estimates (12-field schema)
+
+| Block | Shards / row groups | EXACT projected bytes | EXACT reread | EXACT all-chute row upper bound | Candidate rows |
+|---|---|---:|---:|---:|---|
+| R3 b1 [06-21, 06-28) | 21 73–135, 22 0–97 / 161 | 2,425,534,871 | 0 | 161,236,903 | **13,392,992 exact (Gate B)** |
+| R3 b2 [06-28, 07-05) | 22 97–135, 23 0–86 / 126 | 1,934,133,383 | 15,670,342 (`s22:rg097`) | 126,185,472 | ≈10.48 M (est. range 5.24–20.96 M) |
+| R4 b1 [09-20, 09-27) | 34 66–135, 35 0–40 / 111 | 1,649,111,484 | 0 | 111,163,184 | **6,888,313 exact (Gate B)** |
+| R4 b2 [09-27, 10-04) | 35 40–135, 36 0–12 / 109 | 1,632,249,030 | 15,038,548 (`s35:rg040`) | 109,160,448 | ≈6.76 M (est. range 3.38–13.53 M) |
+
+- **Single-pass projection (exact):**
+  - Round 3: 4,343,997,912.
+  - Round 4: 3,266,321,966.
+  - Combined: **7,610,319,878**.
+- **Block totals including rereads (exact):**
+  - Round 3: 4,359,668,254. Round 4: 3,281,360,514.
+  - Combined: **7,641,028,768**, which is **≤ 12,000,000,000**.
+  - Rereads total 30,708,890.
+- **Second-week estimates (labelled ESTIMATES):** first-week exact count × (second-week ÷ first-week all-chute rows in the overlapping row groups), with a 0.5×–2× range.
+- **Storage and resources (estimates):**
+  - Selected-chute source parquet: ≤ 0.57 GB for round 3 and ≤ 0.34 GB for round 4. The basis is 16.5 B per row, from round-2 B1.
+  - Validation temp per block: ≤ 6.2 GB (R3 b1), using the conservative W1 rate of 230 B per row. Round 2 measured 0 B. The 27 GB subdivision trigger is never approached.
+  - Peak RSS: 1.4–2.0 GB.
+  - Time: about 2–3 min transfer per block plus validation, under 30 min in total.
+  - Remote transfer covers **all chutes'** 12 column chunks. Local storage holds the selected chute only.
+
+### 8. Budgets and checkpointed design (proposed)
+
+| Block | Review (1.28×) | Hard (1.5×) | In-flight interrupt (1.6× + 256 MiB) |
+|---|---:|---:|---:|
+| R3 b1 | 3,104,684,635 | 3,638,302,307 | 4,149,291,250 |
+| R3 b2 | 2,475,690,731 | 2,901,200,075 | 3,363,048,869 |
+| R4 b1 | 2,110,862,700 | 2,473,667,226 | 2,907,013,831 |
+| R4 b2 | 2,089,278,759 | 2,448,373,545 | 2,880,033,904 |
+
+- **Per-candidate cumulative hard limit** (1.35 × block projection): R3 5,885,552,142; R4 4,429,836,693.
+- **Combined budget:**
+  - Combined cumulative hard cap: **10,373,777,445**. This is 1.35 × combined projection, plus 1 MiB per shard per block for footers, plus 50 MB for metadata and redirects.
+  - Expected high: 9,838,905,432 (1.28×).
+  - Worst case including one failed attempt of the largest block at its hard limit: 14,012,079,752.
+  - All are **≤ 15,040,000,000**.
+  - The driver would refuse any block for which measured cumulative logged HTTP plus that block's hard limit exceeds the combined cap.
+- **Order and checkpoints:**
+  - Blocks run strictly sequentially: R3 b1 → R3 b2 → R4 b1 → R4 b2.
+  - Durable STARTED / COMPLETE markers are kept per block.
+  - A STARTED marker without COMPLETE needs approval before any retry.
+- **Safeguards (unchanged):**
+  - Machine: AC power; available memory ≥ 2.5 GiB; memory pressure below critical; swap review; free disk ≥ 10 GB plus the projected need; no duplicate processes; no competing downloads.
+  - DuckDB and process: DuckDB 2 GB, 1 thread; RSS review at 4 GiB, hard stop at 6 GiB; temp hard limit 30 GB; subdivision trigger 27 GB; per-block timeout 7,200 s.
+  - The plans record these limits with approval status "PROPOSED – not approved for execution".
+- **Plans (locked, fingerprinted, in `plans/`):**
+  - `step_6_gate_c_round3_14day_extract_plan.json`, SHA-256 `8f3bf6e2b16a4ce1e53973287ec786555e1ba584ae76f1a0a717e4c0c26fbc78`.
+  - `step_6_gate_c_round4_14day_extract_plan.json`, SHA-256 `a0c02e658fe75d605f247f1d07201d11df432b1c905c355c8fd915dbda568e78`.
+
+### 9. Validation plan (proposed)
+
+- **Existing extractor validation, per block:**
+  - Schema and the 12 Arrow types.
+  - Scope: chute, round and half-open bounds.
+  - Exact duplicate `invocation_id` checks, within and across blocks.
+  - Per-day coverage.
+  - Token profiles, including the 131072 and 163840 counts (diagnostic only).
+  - Source identity: the footer of every planned row group.
+  - HTTP log and profile row counts.
+- **New per-candidate checks:**
+  - b1 scoped rows must equal the Gate B observed invocation rows **exactly**: 13,392,992 for R3 and 6,888,313 for R4. The b1 distinct valid accounts must equal 14,261 and 13,664, and the b1 daily rows must equal the Gate B daily arrays. Any mismatch stops the run before b2 and must be explained.
+  - Distinct accounts for the full 14 days are computed by one `COUNT(DISTINCT user_id)` over both block files, never by summing blocks.
+- **Preservation and stop conditions:**
+  - Missing, anomalous and over-cap records are preserved. No filtering is applied.
+  - A day with zero candidate rows is a stop condition. This is already enforced by the extractor.
+
+### 10. Future filtering and replication design (proposal only; nothing executed)
+
+- **Token caps:**
+  - Round 3 keeps the 131072 primary cap and the 163840 required sensitivity. This is the same chute as round 1.
+  - Round 4: the caps rest on the context limit of the serving deployment, which is unknown for the TEE chute. If it is ever approved, apply the same definitions as a pre-specified rule. Report the share of rows above 131072 and 163840 as diagnostics. Treat applicability as an assumption, not a verified fact.
+- **Experiments:** the four original 14-day experiments (whole-day, top-10-fixed, random-minute, within-week), each over the exact 20,160-minute grid including zero minutes. The p99 is `x_(19959)` (exact order statistic).
+- **Draws:** 100 per experiment, under the same convergence criterion.
+- **Seeds:** proposed prospective master seeds **5301** (round 3) and **5401** (round 4). They follow the round-2 5201–5242 convention and must be fixed before any outcome is seen. No draw has been made.
+
+### 11. Neutrality and confounders
+
+Both candidates are kept. Their differences are confounded with:
+- round and identity space;
+- platform conditions and time period;
+- concentration (R3 has one dominant account, with 23 vs 223 effective accounts);
+- service type and deployment (TEE confidential VMs; potentially different engine, limits or pricing behaviour);
+- population size (about a quarter of round 1);
+- mean rows per account;
+- the unknown cause of the March 31 round-2 discontinuity;
+- missing-token rates (unknown until acquisition);
+- the round-3 largest-account share, which sits at the 20% threshold.
+
+A contrast between the candidates cannot be attributed to any single factor.
+
+### 12. Unchanged
+
+- B3c extensions remain deferred.
+- B3d work is unchanged.
+- No Gate B repeat, baselines, extra models, windows or rounds.
+
+### Decisions needed from the user
+
+1. **Round-4 eligibility.** Options:
+   - (a) authorize a further narrow historical search through a client that can reach the Internet Archive CDX;
+   - (b) accept the chute provisionally as a text-generation workload, documented as an assumption;
+   - (c) drop it.
+2. **Round 3 alone.** Whether to acquire the round-3 candidate alone, which the current authorization forbids.
+3. **Approval of the proposed limits, combined cap, seeds and launcher** before any execution.
