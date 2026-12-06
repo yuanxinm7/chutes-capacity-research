@@ -758,3 +758,98 @@ These are exact sums of compressed column-chunk sizes over every row group overl
 ### Unchanged constraints
 
 No trace records, row-level remote queries, request-level source access, filtering, randomization implementation, expanded-window experiments, cache estimation, throughput research, or GPU capacity work were performed. All existing empirical artifacts, the pilot outputs, the source data and the reference documents are unchanged.
+
+## Step 4b: Gate A2 round-2 feasibility inspection (December 6, 2026; approved)
+
+The user accepted Gate A and approved stopping the round-1 forward expansion. The existing 14-day round-1 experiment, its baseline, every empirical artifact and the 200-draw results are preserved unchanged. Option B (an independent round-2 observation) was favored in principle, refined to ask whether round 2 supports a longer window. Round 2 has its own account-ID space. Any round-2 experiment is independent; no individual identities are matched, merged or inferred across rounds, and only aggregate results may later be compared as separate historical observations.
+
+### Access performed
+
+- Code: `scripts/inspect_trace_footers.py` (committed; SHA-256 `115e878c…24e7`) generalizes the Gate A one-off script without changing its access logic. It reuses `read_remote_parquet_metadata` through `map_shard_row_groups` (1 MiB cap; status 206 and exact `Content-Range` validated before any body read), logs every request, refuses to run without `--confirm-approved-metadata-access`, writes only to a new `.json` directly under the Git-excluded `outputs/`, and never overwrites.
+- Shards inspected: 7, 8, 9 and 10 at pinned revision `85722e694bf7bb8a5a5ccdf70424fa5998372467`. Shard 11 was **not** inspected: shard 10 already extends past the end of both the 14-day and the 28-day candidate windows, so it was not needed for the first candidate window.
+- HTTP requests, all successful, no retries:
+  - 1 `paths-info` `POST` → 200, 1,305-byte JSON body.
+  - 8 range `GET` → 206: an 8-byte trailer plus a footer per shard, all redirected to `us.aws.cdn.hf.co`. Footers were 222,790 / 222,909 / 222,569 / 222,897 bytes for shards 7–10.
+  - Total: 892,502 response-body bytes. Combined with Gate A, 2,010,073 bytes of metadata across both gates.
+  - No row data, column pages, full shards or request records were requested.
+- Provenance (Git-excluded): `outputs/step_4_gate_a2_footer_metadata.json`, SHA-256 `b7b7b9e01bb423987a3f3a523eaea7c9d9265ba51ba1106cf7c976f309b37bbc`. It holds the full HTTP log, the `paths-info` response with LFS SHA-256 values, per-row-group statistics and compressed column sizes, and the embedded script source (matching the committed script's hash).
+
+### Footer facts (metadata only)
+
+| Shard | File bytes | Rows | Row groups | `started_at` min → max (normalized) | `rehash_round` per row group | All-chute rows/day | 12-column B/row |
+|---|---|---|---|---|---|---|---|
+| 7 | 2,099,391,824 | 136,200,527 | 136 | 03-19 23:57:02.399261 → 03-26 11:04:23.512756 | all 2/2 | 21.07M | 15.39 |
+| 8 | 2,079,120,444 | 136,200,192 | 136 | 03-26 11:04:23.518619 → 04-03 03:29:36.765080 | all 2/2 | 17.72M | 15.24 |
+| 9 | 2,039,267,896 | 136,200,192 | 136 | 04-03 03:29:36.765454 → 04-11 11:19:10.076606 | all 2/2 | 16.36M | 14.95 |
+| 10 | 2,072,336,081 | 136,200,192 | 136 | 04-11 11:19:10.079633 → 04-19 16:28:13.553219 | all 2/2 | 16.58M | 15.19 |
+
+- In every shard, row-group timestamp minima are ordered, no ranges overlap and no statistics are missing; the largest gap between adjacent row groups is 0.040 s. No mixed-round row group exists in shards 4–10.
+- All-chute traffic density is **not** monotone. It rose from about 11.4M rows/day (shard 2) to about 21.1M (shard 7), then fell to about 16.4–16.6M (shards 9–10). Estimates below therefore use the measured density of each overlapping row group, not linear scaling from round 1.
+- Footer null counts for `it` (all chutes, not the selected model) fall from 23.3M in shard 7 to 9.2–9.9M in shards 9–10. This is a metadata observation only and says nothing about the selected model.
+
+### Candidate-window feasibility (round 2)
+
+The round-2-only interval established by metadata is now `[1970-02-20 21:26:10.889931, 1970-04-19 16:28:13.553219]`, covering shard 3 row groups 86–135 and shards 4–10, all with `rehash_round` min/max 2/2. These are writer-produced statistics, not row-level checks.
+
+| Interval (normalized, half-open) | Status | Overlapping row groups | All-chute rows in those row groups | Exact 12-column compressed bytes | Conservative HTTP (×1.28) |
+|---|---|---|---|---|---|
+| Baseline `[02-21, 03-21)` (reserved, not read) | **Verified round 2 only** | shard 3 RG 87–135; shards 4–6; shard 7 RG 0–18 (476) | 476,700,672 | 7,697,903,173 | — (not to be acquired) |
+| 14 days `[03-21, 04-04)` | **Verified round 2 only** | shard 7 RG 18–135; shard 8 RG 0–135; shard 9 RG 0–11 (266) | 266,391,887 | 4,062,756,710 | 5.20 GB |
+| 28 days `[03-21, 04-18)` | **Verified round 2 only** | shard 7 RG 18–135; shards 8–9; shard 10 RG 0–108 (499) | 499,734,863 | 7,577,449,438 | 9.70 GB |
+| 42 days `[03-21, 05-02)` | **Unverified** (metadata ends 04-19 16:28:13) | the above plus shard 10 RG 109–135 and later shards | — | — | — |
+
+- No candidate is incompatible on current metadata. The 42-day window is unverified only because the footers inspected so far end at 04-19 16:28. A round-3 transition, or any other change, before 05-02 cannot be ruled out.
+- The baseline lies before the earliest window start, entirely in round-2-only row groups, and starts after the mixed round-1/round-2 row group (shard 3 RG 85, ending 02-20 21:26:10.887196). No transition timestamp was inferred from mixed statistics.
+- Selected-model (DeepSeek-V3-0324) coverage in round 2 is **not** established by metadata. Footer `chute_id` statistics cannot show it. The per-day coverage check and the stop condition for any zero-request day stay mandatory for acquisition.
+
+**Additional metadata needed to verify the 42-day window (not accessed; approval required):** footers of shards 11 and 12, and of shard 13 only if shard 12's maximum `started_at` is before `1970-05-02`. The remaining ~12.3 days at the measured 16.4–21.1M rows/day is about 200–260M rows, roughly 1.5–1.9 shards. Expected transfer is about 0.45 MB (one `paths-info` call plus about 223 KB per footer), at most about 0.67 MB including shard 13, with a hard cap of 1 MiB per footer.
+
+### Replication versus longer-window robustness
+
+- The first 14 days of any longer round-2 window are exactly `[03-21, 04-04)`, the window the original selection rule picks in round 2. A 28- or 42-day window therefore **contains** the 14-day replication as its first block. Choosing a longer window gives up no replication; it only adds acquisition and processing cost.
+- 28 days give two whole 14-day blocks (one replication plus a second within-round block) and four whole 7-day blocks. That is enough for weekly-periodicity, shared-growth and account-alignment analysis over four weeks, but with only two 14-day blocks.
+- 42 days give three 14-day blocks and six weeks: better leverage on weekly periodicity and trend, and the same design proposed for round 1.
+
+**Recommendation (cost- and metadata-based, not outcome-based):** prefer the longest verified window that preserves the baseline within round 2.
+
+- Approve **Gate A3** (shards 11–12, and 13 only if needed; about 0.45–0.67 MB) to verify the 42-day window before any acquisition.
+- If metadata shows round 2 covers `[03-21, 05-02)` and the resource estimates below stay feasible, select 42 days. Otherwise select the verified 28-day window `[03-21, 04-18)`.
+- Both outcomes are fixed now by this rule.
+- If Gate A3 is declined, the 28-day window is the recommended feasible choice. A bare 14-day replication would cost about 54% of the 28-day acquisition but forgo all longer-window robustness. A later round would require new round-boundary inspection and is not recommended unless round 2 fails the coverage check.
+
+### Acquisition and processing estimates
+
+- **Exact (metadata):** row groups, all-chute rows and compressed 12-column bytes, as in the table above.
+- **HTTP:** estimated at 1.00–1.28× the exact bytes, because boundary row groups are read whole and the previously observed header-to-projection ratio was up to 1.28.
+- **Selected-model requests:** pure estimate. The scenario uses the W1 selected-model share of 70% of all-chute rows as an upper scenario and 35% as an illustrative lower scenario. Actual coverage could be lower, including zero, which would trigger the stop rule.
+- **Scaling anchors:** W1 measurements (16.3 B per selected source row; derivatives about 5.4 B per request for each token scenario and 1.7 B per request for offered demand; validation 493.5 s and 23.83 GB peak temporary disk for 103.4M rows; five-scenario filtering 881 s; four-experiment draws 5.25 s at 50.0M account-minute rows and 20,160 minutes; 2.29–2.46 GB RSS under the 2 GB DuckDB cap).
+
+| Quantity | 14 days `[03-21, 04-04)` | 28 days `[03-21, 04-18)` | 42 days (unverified; estimate) |
+|---|---|---|---|
+| Shards / row groups | 7 (18–135), 8, 9 (0–11); 266 | 7 (18–135), 8, 9, 10 (0–108); 499 | adds shard 10 (109–135), 11, likely 12; ~700–760 |
+| Exact compressed 12-column bytes | 4,062,756,710 | 7,577,449,438 | est. 10.6–11.6 GB |
+| HTTP (×1.00–1.28) | 4.06–5.20 GB | 7.58–9.70 GB | est. 10.6–14.8 GB |
+| Selected-model requests (estimate) | 93–186M | 175–350M | 245–520M |
+| New local source Parquet | 1.5–3.0 GB | 2.9–5.7 GB | 4.0–8.5 GB |
+| Required derivatives (131072, 163840, offered) | 1.2–2.3 GB | 2.2–4.4 GB | 3.1–6.5 GB |
+| Extraction time (W1 rate 11.3 MB/s, network-variable) | 6–20 min | 11–40 min | 16–60 min |
+| Local validation | 8–15 min | 14–28 min | 20–42 min |
+| Filtering, three required scenarios | 8–16 min | 15–30 min | 21–45 min |
+| Randomization, 200 draws × four experiments | 20–40 min | 35–65 min | 55–100 min |
+| Total new persistent storage (incl. runs) | 3–7 GB | 6–12 GB | 9–17 GB |
+
+- **Block structure:** extract, validate and filter in **7-day blocks**, aligned at normalized midnights from `1970-03-21`, each with its own durable manifest and completion marker after validation. Exact 28-day weekly projections are 2,261,962,173; 1,816,721,524; 1,765,678,531; and 1,779,355,526 bytes (147, 120, 118 and 117 row groups). Their sum exceeds the single 28-day projection by 46.3 MB, because the three boundary row groups are read twice. That is the price of block-level durability.
+- **Temporary disk:** an estimated 41–103M selected rows per 7-day block keeps each block's validation at or under the 23.83 GB W1 peak, within the 30 GB planning limit. Monolithic 28- or 42-day validation could exceed it. If any block's selected-row count exceeds about 110M, that block is split into 3–4-day sub-blocks; account-minutes never cross a midnight boundary, so the split is lossless. Extraction by direct `COPY` measured zero temporary disk.
+- **Memory:** 2.3–2.6 GB RSS expected under the unchanged one-thread, 2 GB DuckDB cap. Longer randomization vectors (40,320 or 60,480 minutes) add only kilobytes, but larger derivatives raise the chance that DuckDB spills to disk within the same 30 GB cap.
+- **Execution:** checkpointed processing, run-identity files and durable status records as in Step 3b. The randomization code still needs the 14-day generalization recorded in Step 4 §7 before any longer-window run. That implementation is not authorized.
+- **Free capacity:** about 213 GB of disk and 16 GiB of RAM, sufficient for every option.
+
+### Limitations
+
+- Round extents are established by Parquet statistics, not by rows.
+- The 42-day window and any round-3 timing are unverified.
+- Selected-model coverage, request counts and token-validity profiles in round 2 are unknown.
+- HTTP volume is estimated, not measured at the socket.
+- Normalized timestamps are not verified historical calendar dates, and weekday identity remains unknown.
+
+No trace records, row-level queries, filtering, randomization, throughput, cache or GPU work was performed.
