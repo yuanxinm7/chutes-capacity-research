@@ -2369,7 +2369,7 @@ Every check passed: W2 27, W1 29, full_42d 33. The validator took 2.2, 6.8 and 1
 - Aggregate-level checks cannot independently establish per-account properties for all accounts.
 - All interpretation constraints from B3a still apply.
 
-## Step 5 B3c: research-seed randomization (December 6, 2026; approved; in progress)
+## Step 5 B3c: research-seed randomization (December 6, 2026; approved; four windows complete; awaiting review)
 
 ### Reproducibility tooling preserved before the research runs
 
@@ -2384,3 +2384,115 @@ Every check passed: W2 27, W1 29, full_42d 33. The validator took 2.2, 6.8 and 1
 - **External sampler** (`src/process_sampler.py`, `python -m src.process_sampler <pid> <run_dir> <out_csv> [interval]`), with `summarize()` for peaks and minima.
 - **Temp planning estimate:** the launcher now passes a fixed projected-temp estimate of 1.25 GB (the observed 1.21 GB setup-phase peak, rounded up) instead of the 0.27 GB engine default. The 27 GB review threshold, 30 GB limit and all other safeguards are unchanged. The engine module is unchanged (fingerprint `7fd8bbb4…`); the round-1 fingerprint `da7e62d5…b9e8` is unchanged.
 - **Tests:** `tests/test_b3_validation.py` (5 synthetic tests, including that wrong offsets fail only the subset-rotation checks). Full suite 97 passed.
+
+### Execution (100 research-seed draws per window; no pilot draws)
+
+Order W2 → W3 → W1 → full 42 days; batches of 25 through a detached driver (`outputs/step_5_round2_b3/tools/run_window.sh`, Git-excluded). Every safeguard was unchanged: AC power, 2.5 GiB available-memory gate before each draw, pressure, swap, disk, duplicate-process check, DuckDB 2 GB / 1 thread / 30 GB temp, 27 GB projected-temp review, RSS review 4 GiB / hard stop 6 GiB, critical-pressure stop.
+
+| Window | Seed | Wall time | Compute s/draw (mean) | Checkpoint overhead s/draw | Identity build s | Sessions | Peak RSS (ru_maxrss) | Peak temp (sampler) | Min available during draws | Max pressure | Output |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| W2 | 5202 | 12:05:46–12:10:33Z | 2.47 | 0.08 | 1.9 | 4 | 0.81 GB | 0 | 2.55 GiB | 2 | 186 MB |
+| W3 | 5203 | 12:11:09–12:23:22Z | 2.55 | 0.08 | 2.1 | 11 | 0.82 GB | 0 | 2.45 GiB | 2 | 184 MB |
+| W1 | 5201 | 12:24:05–15:03:46Z | 15.47 | 0.17 | 14.5 | 105 | 2.21 GB | 0.56 GB | 2.39 GiB | 2 | 231 MB |
+| full 42 d | 5242 | 15:05:38–15:52:06Z | 24.94 | 0.58 | 27.3 | 4 | 2.40 GB | 1.23 GB | 2.42 GiB | 2 | 682 MB |
+
+- **Interruptions (all resumable, no quarantine, no recomputation, no draw failures).**
+  - W3: 6 `stopped_preflight` stops (available memory 2.48–2.50 GiB < 2.5 GiB gate; the first coincided with concurrent analysis work, after which nothing heavy was run alongside a window). The driver was revised at 12:11:47Z to wait 60 s and resume after a preflight stop; the gate was not changed.
+  - W1: the machine went to battery power at about 12:26Z after draw 9. The runner stopped at the draw boundary; 100 consecutive retries (12:27–14:34Z) failed only the AC-power check, and the driver halted on its retry cap. A watcher waited for AC (restored 14:38:01Z) and resumed; draws 10–99 ran 14:38–15:03Z without stops. Compute time was ≈26 min of a 2 h 40 min wall interval.
+  - **Provenance gap (tooling logs only):** the resumed W1 driver reused attempt numbers 1–4 and overwrote the first invocation's `batch_1..4.log` and `telemetry_batch_1..4.csv` (the original attempt 1 covered draws 0–9; attempts 2–4 were preflight stops). `events.jsonl`, per-draw `diagnostics.json`, `run_status.json` and the driver log are unaffected and remain authoritative. The driver now tags attempt logs per invocation.
+- Available memory fell below 2.5 GiB *during* some draws (minimum 2.39 GiB). The approved gate applies before each draw, so this is not a breach; it is recorded because the margin is small.
+- The W1 per-draw cost (≈15.5 s vs ≈2.5 s for W2/W3) matches the B3b pilot (15.9 s). W1 has one more experiment (regime-preserving) than W2/W3; the cost difference has not been profiled further.
+
+### Validation (tracked validator, `--draws 100 --reproduce-draws 0 99`)
+
+| Window | Checks passed | Residual accounts / rows / requests | Between-cap accounts / rows | Validator `top10_rows` | Validator `dominant_rows` |
+|---|---|---|---|---|---|
+| W1 | 24 / 24 | 266 / 14,967 / 30,296 | 154 / 14,388 | 69,341 / 71,886 | — |
+| W2 | 23 / 23 | 20 / 6,871 / 12,545 | 18 / 6,689 | 88,506 / 89,468 | — |
+| W3 | 23 / 23 | 29 / 6,586 / 32,203 | 24 / 6,043 | 97,805 / 99,433 | — |
+| full 42 d | 26 / 26 | 295 / 28,424 / 75,044 | 176 / 27,120 | 236,567 / 239,348 | 60,324 / 60,332 |
+
+(Subset sizes as recorded in each `independent_validation.json`; W1 and full 42 d match the B3b pilot validator. Residual requests for W2, W1 and 42 d equal the pilot values 12,545, 30,296 and 75,044.)
+
+- **Directly verified from saved vectors, for every draw:** run identity and seeds; real vectors equal the B2 minute grids; complete minute grids and experiment–draw–period coverage; the 125 zero-request minutes; global request, token, offered and missing-token totals (conservation); p99, max and weekly totals recomputed independently in numpy; window and partition boundaries; transition-day equality with B2 and pre/post interval totals (W1, full); shared offered/filtered offsets, matched 131072/163840 offsets, top-10-fixed and dominant-fixed behavior via independent rotation of the small row sets that should explain each difference; offered-only and sensitivity-only account handling.
+- **Reproducibility:** draws 0 and 99 of every window were recomputed from scratch through the approved runner and are byte-identical.
+- **Resting on the algorithm and synthetic tests only:** per-account conservation for all accounts, and no account-minute row crossing a week or regime boundary.
+- Engine fingerprint `7fd8bbb4…` and round-1 fingerprint `da7e62d5…b9e8` unchanged. No shifted account-minute datasets were materialized; only aggregate vectors were kept.
+
+### Results (excess = (real − mean)/mean; reduction = (real − mean)/real; full analysis period)
+
+Full tables, including medians, SDs, P5/P95, MCSEs, absolute differences, both conventions and every measure: `outputs/step_5_round2_b3/analysis_20261206/result_tables.md` and `summary_by_experiment.csv`.
+
+**Input and output tokens, excess %**
+
+| Experiment | W1 in p99 | W2 in p99 | W3 in p99 | 42 d in p99 | W1 out p99 | W2 out p99 | W3 out p99 | 42 d out p99 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| whole_day | 8.30 | −2.17 | −1.62 | 41.55 | 3.61 | −3.86 | −2.96 | 30.43 |
+| top10_fixed | 8.87 | −0.59 | 0.68 | — | 3.62 | −0.56 | −1.30 | — |
+| random_minute | 9.25 | −1.48 | −0.58 | — | 3.48 | −3.57 | −2.88 | — |
+| within_week | 8.63 | 0.29 | −0.89 | 9.13 | 9.91 | −1.32 | −1.64 | 9.80 |
+| regime_whole_day | 11.37 | — | — | 11.77 | 12.07 | — | — | 11.68 |
+| dominant_fixed_whole_day | — | — | — | 42.01 | — | — | — | 31.10 |
+| dominant_fixed_regime_whole_day | — | — | — | 11.78 | — | — | — | 11.67 |
+| whole_day_cap163840 | 8.48 | −2.28 | −0.97 | 41.58 | 3.60 | −3.87 | −3.00 | 30.45 |
+
+| Experiment | W1 in max | W2 in max | W3 in max | 42 d in max | W1 out max | W2 out max | W3 out max | 42 d out max |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| whole_day | 6.22 | −1.67 | −2.38 | 33.44 | 1.65 | −0.14 | 0.57 | −8.08 |
+| within_week | −1.04 | 0.68 | −1.68 | −1.18 | 9.52 | 2.19 | −0.56 | −0.19 |
+| regime_whole_day | −0.04 | — | — | −0.03 | 12.23 | — | — | −0.74 |
+
+Real values (M tokens/min): input p99 W1 63.32, W2 34.50, W3 29.30, 42 d 62.21; output p99 W1 2.118, W2 1.217, W3 1.450, 42 d 2.083. W2 and W3 input p99: 97 and 86 of 100 draws are at or above the real value.
+
+**Request counts, excess % (p99 / max)**
+
+| Window / experiment | Included | Offered | Missing-token |
+|---|---|---|---|
+| W1 whole_day | 43.3 / 50.8 | 112.7 / 244.6 | 236.7 / 365.9 |
+| W2 whole_day | −3.7 / 1.7 | −3.8 / 20.5 | 7.7 / 29.5 |
+| W3 whole_day | −0.5 / −4.8 | 1.9 / 12.6 | 30.6 / 34.4 |
+| 42 d whole_day | 85.3 / 41.4 | 143.0 / 273.4 | 402.7 / 315.2 |
+| 42 d regime_whole_day | 34.6 / 55.8 | 42.6 / 94.0 | 105.2 / 85.1 |
+
+**Paired contrasts (mean paired difference, % of the primary real value; draws positive/negative)**
+
+- Top-10 fixed − whole-day, input p99: W1 −0.49 (32/68), W2 −1.62 (15/85), W3 −2.32 (6/94).
+- Random-minute − whole-day, input p99: W1 −0.81 (2/98), W2 −0.71, W3 −1.07. Missing-token p99: W1 −12.7, W2 −6.9, W3 −2.2 (nearly all draws negative).
+- Within-week − whole-day, input p99: W1 −0.28, W2 −2.50, W3 −0.75; 42 d +20.99 (100/0).
+- Regime − whole-day, input p99: W1 −2.55 (0/100); 42 d +18.82 (100/0).
+- Dominant-fixed − whole-day (42 d), input p99 −0.23, max −0.90; within the regime-preserving pair −0.01 / −0.02.
+- 163840 − 131072 cap, input p99: +0.28 to +1.54 (all draws positive); W3 input max +6.17; output p99 ≤ +0.11.
+
+**Round-1 comparison (14-day round-1 window, 200 draws, different account namespace; not pooled):** whole-day input p99 excess 24.56% (output 25.96%); top-10 fixed 24.15%; random-minute 30.56%; within-week 13.00%. Round 2 reproduces a positive effect of similar size only when rotations span the early high-demand weeks and the later low-demand weeks (42 d), and a smaller one in W1; W2 and W3 show none.
+
+### Interpretation (descriptive contrasts only)
+
+1. **Replication across W1–W3 does not hold.** W1 shows a modest positive excess (input p99 +8.3%, output +3.6%); W2 and W3, the two complete post-transition windows, show small negative excess (−1.6% to −3.9%), with most draws at or above the real value. Within W2 and W3 the observed alignment of accounts' daily patterns is no more peaked than random whole-day re-timing. The windows are replication evidence about this trace, not independent samples, and their spread is not a confidence interval.
+2. **Regime and population change dominate the 42-day result.** Real input p99 falls from about 64 M (week 1) and 56 M (week 2) to 29–35 M in weeks 3–6. Unrestricted 42-day whole-day rotation mixes these levels and gives +41.6%; rotating only within the pre- and post-transition intervals gives +11.8%, and within weeks +9.1%. Most of the unrestricted 42-day excess therefore reflects the level change across the data-derived boundary rather than coincident bursts. Unrestricted rotation removes trends as well as coincident bursts, so the +41.6% must not be read as burst alignment. The boundary is derived from the data and is not causal; the cause of the March 31 change is not inferred, and the free-access explanation and date mapping remain unverified.
+3. **Transition day.** No real top-1% input or output minute falls on the March 31 transition day (real transition-day input max 53.1 M vs window max 66.6 M); 4 (W1) and 22 (42 d) real top-1% offered-request minutes do. The regime experiments hold that day fixed, so any alignment on it is preserved by construction; for p99 tokens it does not drive the regime results.
+4. **Within-week effects and growth.** The within-week excess comes from week 2 (input p99 +17.2%) and week 1 (+2.1%); weeks 3–6 are within ±1.7% (input) and ±2.9% (output). The early period carries the effect; it is absent after the transition.
+5. **Account concentration.** Holding the top 10 fixed changes input p99 by −0.5 to −2.3 points of real, and holding `u2_0081968` fixed by about −0.2 (regime-preserving: −0.01). These accounts' own timing contributes little to the measured excess as measured by these contrasts. This does not show that large-account interactions are unimportant: the excess is measured with those accounts' volumes in place, and they set the level on which the others' timing acts.
+6. **Random-minute rotation.** For tokens it gives nearly the same result as whole-day rotation (paired differences ≤ about 1 point of real), unlike round 1 (+30.6% vs +24.6%). For request counts it moves the excess down further, most strongly for missing-token requests.
+7. **Offered vs recorded demand and missingness.** Offered and especially missing-token request counts show much larger excess than included requests in every window (W1 missing-token max +366%, W2 +29.5%, W3 +34.4%), with real maxima far above real p99 (W1 missing-token 37,291 vs 12,171 per minute). Missing-token invocations have unknown GPU work; these are invocation-count alignments, not compute demand, and no failure cause is inferred. The 125 zero-request minutes are kept, with unknown causes.
+8. **163840 cap and extreme outputs.** Raising the cap increases real and shifted values almost equally; excess changes by ≤0.7 points for p99 and by up to about 1.4 points for maxima (W3 input max: −2.38% → −1.05%). The 42-day output max shows negative excess (−8.1%) at either cap, ; the real 42-day output maximum (3.37 M) is a W3 minute, and rotation can combine large output minutes with other accounts' higher early-period demand. This mechanism is plausible but not separately verified.
+
+**Safeguards on reading these numbers.** Monte Carlo uncertainty covers only the randomization. These are not GPU capacity, cost or power premiums, and not upper or lower bounds.
+
+### Convergence (prospective criterion unchanged; reported at 25/50/75/100)
+
+Every gating stability check is met in all four windows. Precision (MCSE_100 ≤ 0.2% of real) fails for:
+
+| Window | Failing / gating | Failing outcomes (largest MCSE % of real) | Recommended total draws |
+|---|---|---|---:|
+| W1 | 7 / 84 | all input-token maxima and their contrasts (0.25–0.40%) | 400 |
+| W2 | 28 / 68 | request-count, offered and token maxima, two output-p99 contrasts (up to 0.41%, within-week − whole-day request max) | 425 |
+| W3 | 36 / 68 | input/output maxima, output p99s and their contrasts (up to 0.48%, within-week − whole-day input max) | 600 |
+| full 42 d | 30 / 96 | output and input maxima, dominant-fixed and regime contrasts, output p99s (up to 0.87%, dominant − whole-day output max) | 1,900 |
+
+Whole-day input p99 meets the criterion in every window. No window was extended; extensions require approval.
+
+### Artifacts (Git-excluded; checksums SHA-256)
+
+- Runs: `outputs/step_5_round2_b3/{w1,w2,w3,full_42d}_research_20261206/` — RUN_COMPLETE `141dd955…`, `6e7d9220…`, `80201dc2…`, `58d1c86c…`; run identity `2371dbe0…`, `ed00189…`, `e5b5c01c…`, `0a0096dd…`; real vectors `f479609c…`, `5d9bec51…`, `5f08db27…`, `3997a00c…`. Each run directory holds `independent_validation.json` and `validation_reproduction/`; driver and telemetry logs sit beside each run directory.
+- Analysis: `outputs/step_5_round2_b3/analysis_20261206/` (produced by `scripts/analyze_step_5_b3_results.py`); `analysis_manifest.json` `160073b7…` lists every output checksum, e.g. `summary_by_experiment.csv` `6ae39c93…`, `paired_contrasts.csv` `1b10bf2b…`, `convergence.json` `1fb4381f…`, `all_draw_statistics.parquet` `18cd1f73…`. Round-1 input summary `e7cfef1c…`.
+- B3b pilot runs and all earlier artifacts are unchanged.
