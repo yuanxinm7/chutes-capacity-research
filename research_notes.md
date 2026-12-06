@@ -1334,3 +1334,179 @@ Both remain pending approval. The minimal robustness design from Step 4c is unch
 - selected-model share, token profile and coverage may differ in later weeks.
 
 A zero-request day, or any validation, transfer or resource stop, would still halt acquisition.
+
+## Step 5 B1b: acquisition and validation of blocks b2–b6; complete 42-day round-2 source (December 6, 2026; approved)
+
+### Scope and approvals
+
+- **Approved (B1b):** blocks b2–b6 of the locked plan `plans/step_5_round2_42day_extract_plan.json` (SHA-256 `1db5e880…a3eb`): b2 `[03-28, 04-04)`, b3 `[04-04, 04-11)`, b4 `[04-11, 04-18)`, b5 `[04-18, 04-25)`, b6 `[04-25, 05-02)`.
+  - Same chute, `rehash_round = 2`, pinned revision and 12-field schema as b1.
+  - Same run directory and run identity (`round2_42day_20261206`, identity SHA-256 `0c20c025…ebfc`); b1 reused unchanged, not reread.
+  - All B0 limits unchanged.
+- **Not done:** baseline `[02-21, 03-21)`, token filtering, account-minute aggregation, randomization, the missingness diagnostic below, and all later stages.
+- **Approval was given after B1a's estimates**, which had projected 176–410M selected requests for b2–b6. The observed count is 155.9M (see the selected-model share below).
+
+### Execution design
+
+- **Sequential, one runner session per block.** A Git-excluded driver, `outputs/step_5_round2_extract/b1b_driver.py` (SHA-256 `904eb19c…879c`), ran the unchanged runner once per block with `--approved-blocks bN`.
+  - Before each block it checked machine state the runner does not check, and logged it to `b1b_driver.jsonl` (SHA-256 `8ccad2c7…4091`): memory pressure level (`kern.memorystatus_vm_pressure_level`), available memory, swap, AC power, free disk, background network traffic over 5 s, duplicate extractor processes and remaining cumulative budget.
+  - **Stop rules:** critical pressure (level 4), available memory below 2.5 GiB (b1 peak 1.99 GB), no AC power, a duplicate extractor, or background traffic above 2 MB/s. Each gate was retried up to 3 times at 60 s intervals.
+  - It stopped at the first block that did not complete.
+  - The runner applied its own per-block preflight (cumulative-transfer, projected-temp, free-disk and RSS checks) and all in-block monitors unchanged.
+- **Monitoring:** only durable files (`run_status.json`, `events.jsonl`, the driver log) and the process table were used.
+- **Preflight before the first block (10:01 UTC):**
+  - clean tree at `6bf71ff`; 56 tests passed; plan and extractor checksums matched;
+  - `status --verify` reported b1 `verified`; b1 source SHA-256 rechecked;
+  - memory pressure level 2 (warn), not critical; 2.86–3.19 GiB available; swap 8.1–8.2 GB used of 9.2 GB.
+- **Memory pressure stayed at warn level (2) before every block.** Available memory was 3.19–4.86 GiB. Swap grew from 8.14 GB to 9.14 GB used out of 10.24 GB, as macOS added a swap file during b2; it then held at about 9.1 GB. No gate failed, and no retries were needed.
+
+### Execution results
+
+| Block | Wall time (s; `COPY` / total) | Logged HTTP (B) | Ratio to projection | Requests (206 / 200 HEAD) | Machine-wide received (B) | Measured peak RSS (`ru_maxrss`) | Sampled peak RSS | Peak temp |
+|---|---|---|---|---|---|---|---|---|
+| b1 (B1a) | 162.8 / 186.2 | 2,267,490,700 | 1.00244 | 1,236 / 4 | 2,398,681,088 | 1,993,244,672 | 1,991,819,264 | 0 |
+| b2 | 124.2 / 138.1 | 1,804,545,652 | 0.99330 | 1,006 / 4 | 1,892,765,696 | 1,857,323,008 | 1,838,694,400 | 0 |
+| b3 | 173.0 / 182.3 | 1,751,040,568 | 0.99171 | 950 / 2 | 1,850,589,184 | 1,788,755,968 | 1,788,379,136 | 0 |
+| b4 | 130.1 / 140.3 | 1,778,682,121 | 0.99962 | 1,006 / 4 | 1,879,064,576 | 1,601,568,768 | 1,361,313,792 | 0 |
+| b5 | 175.6 / 185.7 | 1,744,718,269 | 0.99350 | 990 / 4 | 1,828,042,752 | 1,843,167,232 | 1,836,269,568 | 0 |
+| b6 | 123.2 / 132.3 | 1,758,150,366 | 0.99887 | 951 / 4 | 1,856,143,360 | 1,665,712,128 | 1,665,548,288 | 0 |
+| **All six** | 889 / 965 | **11,104,627,676** | **0.99683** (vs 11,139,993,578) | 6,139 / 22 | 11,705,286,656 | max 1.99 GB | max 1.99 GB | 0 |
+
+- **Logged HTTP** is the sum of GET `Content-Length` values in each block's DuckDB HTTP log; **machine-wide received** is psutil's all-interface counter, an upper bound that includes other traffic and protocol overhead. b2–b6 logged HTTP: 8,837,136,976 B (0.9954× their 8,878,031,405 B projection).
+- **Every block was below its review threshold (1.28×), hard threshold (1.50×) and in-flight threshold.** b2–b6 logged slightly *less* than the exact column-chunk projection. The cause was not measured; statistics-based row-group or page skipping inside DuckDB is one plausible explanation (inference only).
+- **HTTP behaviour (every block):** zero non-range GETs, zero non-200/206 statuses, zero repeated `(URL, range)` pairs, so no retries. Range sizes 4 KiB–2 MiB.
+  - b3 has 2 HEADs because it touches one shard (shard 9); the other blocks span two shards.
+- **Cumulative logged HTTP** including b1: 11,104,627,676 B, 73.8% of the 15,038,991,330 B ceiling. There were no failed or interrupted attempts, so nothing else counts toward it.
+- **b4's sampled peak RSS** (1.36 GB) is 0.24 GB below its measured `ru_maxrss` (1.60 GB). This illustrates the documented once-per-second sampling limit. All values are far below the 4 GiB review limit.
+- **Timing:** the driver started at 10:01:39 and finished at 10:15:10 UTC (13.5 min for b2–b6). Per-block validation took 9–14 s.
+- **Events:** none of the following occurred: interruptions, limit breaches, failures, quarantine, temporary leftovers, subdivisions (`subdivisions.json` absent) or recovery/resume events.
+- **Event log:** `events.jsonl` holds exactly 6 sessions, each with one `session_started`, `block_started`, `block_completed` and `session_finished`.
+- **Completion:** after b6 the runner wrote `DATASET_COMPLETE.json` and reported `dataset_complete`. `status --verify` reports all six blocks `verified`.
+
+### Artifact provenance (Git-excluded)
+
+| Block | `source.parquet` size (B) | Parquet row groups | SHA-256 |
+|---|---|---|---|
+| b1 | 1,137,814,911 | 560 | `187095a5478ecc7fcc6ec7e82edd183b6305ca77d0ca57fc1bacd0af058cc5a1` |
+| b2 | 664,898,139 | 332 | `b2d61bd22994103551bab434cbc20d17bb05d62cc2e102588a3925b35783e430` |
+| b3 | 495,135,832 | 261 | `c1d6c9994fa206964c27794390af3829d1259853b817879d5e9f138d1b470773` |
+| b4 | 428,388,840 | 223 | `28afee08204f2b6e2583b6134905741582cac58c2f4fcc5ed2a3dd1e76508de1` |
+| b5 | 418,191,281 | 219 | `f86caa090abcdbb9bf4f27c1229978af636e1101f989ab23e2e3726df97f8c74` |
+| b6 | 432,370,846 | 233 | `3611ee3461980b55b6448f26b0901e9742ca8f8bd5c477b7b5abb6a4c9b18f25` |
+| **Total** | **3,576,799,849** | 1,828 | — |
+
+- All files are under `outputs/step_5_round2_extract/round2_42day_20261206/blocks/<id>/`, each with `manifest.json`, `http_log.json`, `profile.json` and `COMPLETE.json`. The run directory also holds `run_identity.json`, `events.jsonl`, `run_status.json` and `DATASET_COMPLETE.json`.
+- Total on-disk size is about 3.4 GiB. Launch logs are in `outputs/step_5_round2_extract/launch_b{2..6}.log`.
+- All blocks are immutable and are reused as-is by later stages.
+
+### Validation
+
+- **Per block (runner):** all approved checks passed for b2–b6, as for b1:
+  - exact 12-field schema; zero wrong-chute, wrong-round, out-of-interval or null-timestamp rows;
+  - zero null or duplicate `invocation_id`s within the block;
+  - exact semi-join against every earlier block (0 duplicates; ID ranges did not overlap);
+  - zero invalid account rows;
+  - token profiles that partition the rows exactly for `it`, `ot` and `ct`;
+  - per-day sums equal to block totals;
+  - every normalized day covered, with no zero-request day.
+- **Full window (runner `DATASET_COMPLETE.json` plus local profile):**
+  - **Coverage:** blocks are contiguous and nonoverlapping and exactly span `[1970-03-21, 1970-05-02)`; 42 of 42 days are covered and none has zero requests.
+  - **Conservation:** one scan of all six files returned 224,919,899 rows, equal to the sum of block rows, the sum of per-day counts and the sum of manifest request counts. Valid `it` sum 1,986,395,760,354; valid `ot` sum 69,950,508,085.
+  - **Duplicates:** none. Each block was semi-joined exactly against all earlier blocks. In addition, the six `invocation_id` ranges are strictly disjoint and ordered (20,477,508,274 → 40,151,010,008), so no cross-block duplicate is possible.
+- **Exact distinct valid accounts across the 42 days: 133,168**, from one `COUNT(DISTINCT user_id)` over all six files. It was not a sum of per-block counts, and it covers round 2 only.
+  - Weekly counts: 124,356 / 93,710 / 9,963 / 10,933 / 11,299 / 11,470.
+  - Exact nested counts: first 14 days 130,118; first 28 days 132,093.
+  - Zero invalid account rows. Every `user_id` has prefix `u2` and length 10.
+- **Local descriptive profile:** `outputs/step_5_round2_extract/b1b_descriptive_profile.json` (SHA-256 `22a43426…9b93`), produced by `b1b_descriptive_profile.py` (SHA-256 `c794178e…74ff`, source embedded). It reads only the six local files, single-threaded with 2 GB memory, and took 80 s. It writes no derived dataset.
+  - **Quantile-rule correction:** the first run stopped on its own self-check. My histogram-merge rule (⌊(n−1)q⌋) did not reproduce DuckDB `quantile_disc` for b1 `ot` p99.99.
+  - A direct test (1..100 → p50 = 50; 1..101 → p50 = 51) shows `quantile_disc` returns x_(⌈nq⌉), the project's approved order-statistic rule.
+  - The script was corrected to ⌈nq⌉ with exact fractions and rerun, and the self-check then passed for every block and both fields. The failed run wrote no output. B1a's reported b1 quantiles used `quantile_disc` directly and are unaffected.
+
+### Source-quality profile (descriptive; no causal interpretation)
+
+| Quantity | b1 | b2 | b3 | b4 | b5 | b6 | 42 days |
+|---|---|---|---|---|---|---|---|
+| Requests (offered) | 69,067,207 | 40,826,278 | 32,120,672 | 27,392,093 | 26,929,471 | 28,584,178 | **224,919,899** |
+| Requests/day | 9.87M | 5.83M | 4.59M | 3.91M | 3.85M | 4.08M | 5.36M |
+| Distinct valid accounts | 124,356 | 93,710 | 9,963 | 10,933 | 11,299 | 11,470 | **133,168** (exact) |
+| Selected share of all-chute rows in block row groups | 46.9% | 34.0% | 27.2% | 23.4% | 23.2% | 25.0% | — |
+| `it` and `ot` both null | 16.905% | 11.165% | 6.055% | 5.364% | 6.565% | 3.343% | **9.947%** (22,371,600) |
+| Only one of `it`/`ot` null | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Negative / non-finite / non-integer `it` or `ot` | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Valid zero `it` / `ot` | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 2 | 0 / 8 | 0 / 10 |
+| `ct` non-null | 0 | 0 | 0 | 0 | 0 | 0 | **0 (null in 100%)** |
+| `ttft` null | 29.45% | 16.81% | 8.32% | 8.47% | 10.56% | 7.65% | 16.55% |
+| `ttft` null among recorded-token rows | 8,662,680 | 2,305,828 | 727,399 | 849,891 | 1,076,527 | 1,232,118 | 14,854,443 |
+| `completed_at` null | 7.17% | 6.97% | 4.58% | 4.75% | 5.76% | 2.59% | 5.72% |
+| `completed_at` null among recorded-token rows | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Valid `it` p50 / p90 / p99 | 6,683 / 16,180 / 57,570 | 7,083 / 17,303 / 58,533 | 6,857 / 19,008 / 63,730 | 6,790 / 19,184 / 63,295 | 6,734 / 18,531 / 61,244 | 6,376 / 17,716 / 63,269 | 6,756 / 17,740 / 60,651 |
+| Valid `it` p99.9 / p99.99 | 113,378 / 147,134 | 113,624 / 147,134 | 111,275 / 147,134 | 113,947 / 148,051 | 112,889 / 137,045 | 136,192 / 216,288 | 114,373 / 164,652 |
+| Valid `ot` p50 / p90 / p99 / p99.9 | 299 / 500 / 921 / 1,750 | 312 / 525 / 1,103 / 2,866 | 313 / 562 / 1,247 / 2,974 | 313 / 571 / 1,110 / 2,433 | 317 / 592 / 1,292 / 4,013 | 318 / 600 / 1,323 / 3,377 | 310 / 547 / 1,123 / 2,829 |
+| Mean valid `it` / `ot` | 9,517 / 316 | 9,979 / 348 | 10,123 / 355 | 10,064 / 351 | 9,820 / 368 | 9,585 / 366 | 9,807 / 345 |
+| Max valid `it` | 4,967,930 | 6,121,824 | 827,938 | 616,442 | 679,455 | 1,114,283 | 6,121,824 |
+| Valid `it` > 1M | 32 | 50 | 0 | 0 | 0 | 1 | 83 |
+| Valid `it` > 128,000 / 131,072 / 163,840 / 256,000 | 18,592 / 17,916 / 487 / 209 | 12,851 / 12,380 / 306 / 154 | 7,953 / 7,380 / 135 / 24 | 5,729 / 5,165 / 630 / 13 | 3,639 / 3,259 / 208 / 23 | 29,558 / 28,944 / 19,414 / 96 | 78,322 / **75,044** / **21,180** / 519 |
+| Share of valid `it` > 131,072 / > 163,840 | 0.031% / 0.0008% | 0.034% / 0.0008% | 0.024% / 0.0004% | 0.020% / 0.0024% | 0.013% / 0.0008% | 0.105% / 0.070% | 0.037% / 0.0105% |
+| Max valid `ot` | 192,921 | 33,370 | 28,822 | 35,960 | **2,142,826** | 38,009 | 2,142,826 |
+| Valid `ot` > 32,768 / > 131,072 | 37 / 20 | 1 / 0 | 0 / 0 | 1 / 0 | 8 / 8 | 1 / 0 | 48 / 28 |
+
+- **Full-window function names:** `chat_stream` 207,848,308; `chat` 15,568,960; `completion_stream` 1,473,412; `completion` 28,721; `get_models` 498.
+- **Missing-token rows have no `ttft`, and every row with null `completed_at` is a missing-token row**, in every block. The reverse does not hold: 14.85M recorded-token rows also lack `ttft`.
+- **The first 14 days `[03-21, 04-04)`, the comparable replication window, have 14.77% joint `it`/`ot` missingness** (16,234,005 of 109,893,485), versus 4.47% in round-1 W1. The later 28 days have 5.34%.
+- **The high-missingness days are concentrated in early round 2:** 03-22 (32.4%), 03-23 (27.2%), 03-30 (20.2%), 03-31 (16.7%) and 04-10 (12.8%). From 04-01 onward most days are 2.5–7.5%.
+
+### Notable descriptive discontinuities and extremes (flagged; causes unknown)
+
+1. **Account-population change at about 1970-03-31 12:00 (same rehash round).**
+   - **Hourly figures:** distinct valid accounts fall from 16,681 in the 11:00 hour to 1,048 in the 12:00 hour. Requests per hour fall from 245,718–466,393 (03-31 00:00–11:59) to 111,000–143,321 (03-31 12:00 to the end of 04-01).
+   - **Daily figures:** 60,691 accounts on 03-31, then 5,915 on 04-01, about 6.6–9.2k a day thereafter.
+   - **Overlap:** 4,791 of the 5,915 accounts active on 04-01 (81.0%) were also active on 03-31. This is a same-round, identity-preserving comparison, not a cross-round match.
+   - **Format:** the `user_id` format (`u2` prefix, length 10) and the `invocation_id` sequence are continuous across the change.
+   - **Implications:** the first 14 days, and therefore the replication window, straddle the change. Weeks b3–b6 contain about 10–11k weekly accounts, versus 94–124k in b1–b2. The 42-day distinct count (133,168) is dominated by accounts seen before the change.
+   - **What is not established:** these figures alone do not show whether the change reflects user behaviour, platform policy (for example access, pricing, free-tier or rate-limit changes), routing to other chutes, or trace construction, and none is inferred. It is a potential threat to comparability between the replication window and round 1, and to the interpretation of the longer-window robustness check.
+2. **Selected-model share declined from 46.9% (b1) to 23–25% (b4–b6).** b3–b6 lie below the 30% low end of the B1a estimate range, so b2–b6 produced 155.9M requests versus the 176–410M estimate. This was an estimate miss, not a limit issue: transfer is fixed by the row groups read.
+3. **An input-threshold spike in b6:** 15,415 valid inputs above 163,840 on 04-29 and 2,031 on 04-28, versus 1–312 a day elsewhere. b6's share above 163,840 is 0.070%, versus 0.0004–0.0024% in b1–b5. This affects the 131,072-versus-163,840 cap sensitivity in later stages; it is not acted on here.
+4. **Extreme outputs in b5:** two `chat` requests with `ot = 2,142,826` (`it` = 434,257 and 434,188; `completed_at` present; `ttft` null), plus outputs of 1,238,037, 1,080,867 and 1,030,139.
+   - b5 has 8 outputs above 131,072; the 42-day total above 131,072 is 28.
+   - b1's 192,921 maximum (a `chat_stream` request with `it` = 4,312) is no longer the window maximum.
+   - Per the approval, these are retained for later descriptive investigation. **No output-length cap is introduced.**
+5. **`invocation_id` leading digit** changes from 2 to 3 on 03-22 and from 3 to 4 on 04-22 (ID jumps of about 9.5e9), with no gap in day coverage. This is recorded only, and no meaning is inferred.
+6. **Cached tokens:** `ct` is null in all 224,919,899 rows. No cached-token measurement exists anywhere in the 42-day round-2 window, as in round 1.
+
+### Comparison with documented round-1 W1 (descriptive; round-1 values from documentation only, not reread)
+
+| Quantity | Round-1 W1 (14 days) | Round-2 42 days | Round-2 first 14 days |
+|---|---|---|---|
+| Offered requests | 103,445,671 (7.39M/day) | 224,919,899 (5.36M/day) | 109,893,485 (7.85M/day) |
+| Distinct valid accounts | 64,007 | 133,168 | 130,118 |
+| `it`/`ot` both null | 4.465% | 9.947% | 14.772% |
+| Only one of `it`/`ot` null; invalid token values | 0; 0 | 0; 0 | 0; 0 |
+| Valid zero `it` / `ot` | 2 / 227 | 0 / 10 | 0 / 0 |
+| Valid `it` > 131,072 / > 163,840 | 66,123 / 52,965 | 75,044 / 21,180 | 30,296 / 793 |
+| Maximum valid `it` / `ot` | 27,790,548 / 36,953 | 6,121,824 / 2,142,826 | 6,121,824 / 192,921 |
+| Mean valid `it` / `ot` | 7,541 / 410 | 9,807 / 345 | ≈ 9,696 / ≈ 328 |
+| `ct` | null in 100% | null in 100% | null in 100% |
+
+- Round-1 and round-2 identity spaces are separate. Account counts are compared only as aggregates.
+- Mean values for the first 14 days are b1+b2 sums divided by valid counts.
+- Round-1 population percentiles were approximate (`approx_quantile`), so no percentile comparison is made.
+
+### Pending diagnostic for B2 (recorded, not implemented)
+
+Given the elevated and time-varying missingness, B2 must, before any recorded-token workload result is interpreted, examine:
+- **concentration:** how missing-token requests are concentrated across accounts;
+- **variation over time:** missingness across minutes, days and weeks, including across the 03-31 account-population change;
+- **busy minutes:** missingness in high offered-request-volume and high recorded-token-demand minutes;
+- **availability:** relationships with `completed_at` and `ttft` availability;
+- **demand patterns:** differences between offered-demand and recorded-token-demand patterns.
+
+The purpose is to assess selection effects in the recorded-token workload. Missing tokens will not be imputed, missing-token requests will not be assumed to be rate-limited, and the approved filtering rules are unchanged.
+
+### Items for approval (no methodology change made)
+
+- **Account-population change at 03-31 12:00 (item 1):**
+  - It may affect whether `[03-21, 04-04)` is a comparable round-1 replication and how the 42-day robustness result is read.
+  - Possible responses include reporting results before and after the change in addition to the approved windows, or a descriptive-only treatment. **None is adopted without approval.**
+  - The approved windows were fixed before these data were seen and are not changed in response.
+- **b6 inputs above 163,840 (item 3) and b5 extreme outputs (item 4):** relevant to cap sensitivity and to any later output-length treatment. Existing token rules are unchanged.
+- **Next gate:** B2 (filtering and account-minute aggregation) remains pending, with the missingness diagnostic above recorded as a requirement. B3 remains pending.
