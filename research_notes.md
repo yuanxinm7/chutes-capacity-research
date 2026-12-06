@@ -1510,3 +1510,410 @@ The purpose is to assess selection effects in the recorded-token workload. Missi
   - The approved windows were fixed before these data were seen and are not changed in response.
 - **b6 inputs above 163,840 (item 3) and b5 extreme outputs (item 4):** relevant to cap sensitivity and to any later output-length treatment. Existing token rules are unchanged.
 - **Next gate:** B2 (filtering and account-minute aggregation) remains pending, with the missingness diagnostic above recorded as a requirement. B3 remains pending.
+
+## Step 5 B2: local token filtering, account-minute aggregation and descriptive diagnostics (December 6, 2026; approved; B3 pending approval)
+
+### Scope and approvals
+
+- Approved B2 scope: local filtering of the six validated round-2 block sources, account-minute aggregation into derivatives with the round-1 schemas, exact conservation, and focused descriptive diagnostics.
+- Not done (not authorized): remote access, any further acquisition (including baseline), cross-round identity matching, randomization, cache estimation, throughput, GPU or economic calculations, contacting William Nixon, and fetching external sources.
+- Window boundaries, filtering rules and the primary threshold are unchanged. All findings below are descriptive, and no cause is attributed.
+
+### Provenance verified before launch
+
+The following were verified before launch:
+- **Plan:** SHA-256 `1db5e880…a3eb`.
+- **Acquisition:** `DATASET_COMPLETE.json` (SHA-256 `e8be88b1…2329`) reports 224,919,899 requests. Acquisition status verifies all six block sources against their completion records.
+- **Round 1:** round-1 artifacts, the Step 3 run `full_100_seed42_20261206` (`run_complete_verified`, 200 draws) and code fingerprints are unchanged (rotation `da7e62d5…b9e8`, block-wise `2f9876a6…a03f`).
+- **Machine state:** memory pressure level 2 (warn), 2.9–3.6 GiB available, swap about 7.7–8.3 GB used, AC power, about 211 GB free disk.
+
+### Token treatment (approved; unchanged from round 1)
+
+- **Eligible request:** a valid account, and `it` and `ot` both present, finite, nonnegative and integer.
+- **No filtering on `ct`, `ttft` or `completed_at`.** `ct` null is kept distinct from zero; nothing is imputed; there is no output cap.
+- **Exclusion reasons** are mutually exclusive and applied in round-1 order: invalid_account, missing_it_or_ot, non_finite, negative, non_integer, input_above_cap.
+- **Derivatives:**
+  - **primary:** per-request input cap 131,072, applied as an exclusion, not clipping (`it > 131072` excluded);
+  - **sensitivity:** cap 163,840;
+  - **offered demand:** all valid-account requests, as a diagnostic.
+- **"Recorded"** in the diagnostics means all valid token values, uncapped. **"Missing"** means `it` and `ot` both null; neither is ever null alone.
+
+### Implementation (`src/round2_filtering.py`; launcher `scripts/run_step_5_b2_filtering.py`; commit 2feafe1)
+
+**Processing:**
+- Blocks are processed sequentially. Each source is scanned once per day into a combined account-minute file, from which the three derivatives are written with exactly the round-1 schemas. A complete 10,080-minute grid is also written per block.
+- All sums are BIGINT, cast only after an integrality guard. DuckDB runs with a 2 GB memory limit, 1 thread and a 30 GB temp ceiling. A block must be subdivided if its projected temp exceeds 27 GB; none needed it.
+
+**Monitoring and checkpoints:**
+- A monitor thread samples RSS, temp and kernel memory pressure. There is a 4 GiB RSS review stop (checked after each block) and a 6 GiB hard stop, which interrupts DuckDB.
+- Each block is written to a temporary directory, validated, then gets `manifest.json` and `COMPLETE.json` with file checksums and is renamed atomically. A restart reuses verified blocks and quarantines bad ones. An `flock` lock and a run-identity file guard the run directory.
+
+**Preflight gate (`src/machine_state.py`; preserves the B1b driver logic):**
+- critical pressure (level 4) stops the run;
+- at least 2.5 GiB available memory;
+- AC power;
+- free disk of at least source rows × 40 B + 40 GB;
+- no duplicate job interpreter. This check excludes the process itself and its ancestors, and only Python-named processes are matched.
+
+**Invocation:**
+```
+.venv/bin/python scripts/run_step_5_b2_filtering.py run --run-dir outputs/step_5_round2_b2/<name> --confirm-approved-b2 [--blocks b1 ...]
+.venv/bin/python scripts/run_step_5_b2_filtering.py status --run-dir outputs/step_5_round2_b2/<name> --verify
+.venv/bin/python scripts/run_step_5_b2_diagnostics.py --run-dir outputs/step_5_round2_b2/<name> --output outputs/step_5_round2_b2/<file>.json [--boundary '1970-03-31 11:29:00']
+.venv/bin/python scripts/profile_step_5_round2_source.py --run-dir outputs/step_5_round2_extract/round2_42day_20261206 --output outputs/step_5_round2_b2/<file>.json
+```
+
+**Quantile convention:** x_(⌈nq⌉), one-based, which equals DuckDB `quantile_disc`. Zero-workload minutes are included.
+
+| Period | Minutes | p99 index | Busiest-1% set size |
+|---|---|---|---|
+| 7 days | 10,080 | x_(9980) | 101 minutes |
+| 14 days | 20,160 | x_(19959) | 202 minutes |
+| 42 days | 60,480 | x_(59876) | 605 minutes |
+
+The busiest-1% set has ⌈n/100⌉ minutes, ranked by value descending, with ties going to the earlier minute.
+
+**Reproducibility:**
+- The B1b driver itself is not committed because it contains a machine-specific absolute path. Its preflight logic is preserved in `src/machine_state.py`.
+- The B1b profiler is ported to `src/source_profile.py` plus `scripts/profile_step_5_round2_source.py`. Rerun locally (79 s), it reproduced every finding of `b1b_descriptive_profile.json`; the output JSON is identical apart from timestamps, script hashes and timings.
+- Tests: 9 new; the full suite passes (65 tests).
+
+### Execution and resources
+
+- Run directory: `outputs/step_5_round2_b2/round2_42day_b2_20261206/` (Git-excluded).
+- **Sessions:** three. They are all recorded in `events.jsonl`, and no data step failed.
+  1. Stopped at the b1 preflight: the duplicate-process check matched the launching shell. Fixed by excluding ancestors.
+  2. Completed b1, then stopped at the b2 preflight: the check matched a monitoring shell whose command line contained the job name. Fixed by matching only interpreter processes.
+  3. Reused the verified b1, and completed b2–b6 (10:43:33–10:46:46 UTC).
+- No quarantines. `B2_COMPLETE.json` SHA-256 `2f02e328…42ec`; `run_identity.json` `4fc9cb9e…47b7`; `status --verify` passes for all blocks.
+
+| Block | Total (s) | Peak RSS (ru_maxrss / sampled) | Sampled peak temp | Peak pressure level |
+|---|---|---|---|---|
+| b1 | 276 (combined 214; accounting 22; validation 19) | 3.02 / 2.95 GB | 15.66 GB (projected 8.63 GB) | 2 |
+| b2 | 85 | 3.22 / 3.11 GB | 4.54 GB | 2 |
+| b3 | 26 | ≤ 3.22 GB (session peak) | 0.40 GB | 2 |
+| b4 | 26 | ≤ 3.22 GB | 0.61 GB | 2 |
+| b5 | 25 | ≤ 3.22 GB | 0.44 GB | 2 |
+| b6 | 27 | ≤ 3.22 GB | 0.72 GB | 2 |
+
+- ru_maxrss is the process lifetime peak; b3–b6 ran in the same session as b2. The b1 temp exceeded the per-row projection (1.8×) but stayed under the 27 GB subdivision threshold. Revise the projection coefficient before any larger job.
+- Diagnostics: about 45 s, max RSS 1.58 GB.
+
+### Artifacts (Git-excluded; checksums in each block's `manifest.json` and `COMPLETE.json`)
+
+Each `blocks/<id>/` directory contains six files:
+- `combined_account_minute.parquet`;
+- `offered_account_minute_demand.parquet`, `primary_cap_131072_account_minute_tokens.parquet` and `sensitivity_cap_163840_account_minute_tokens.parquet` (round-1 schemas);
+- `minute_grid.parquet` (10,080 rows);
+- `accounting.json`.
+
+The six blocks total 4,429,264,650 B.
+
+| Block | Combined rows | Primary rows | Sensitivity rows | Block bytes | Combined SHA-256 | Primary SHA-256 |
+|---|---|---|---|---|---|---|
+| b1 | 48,028,745 | 45,295,295 | 45,300,739 | 2,220,543,489 | `8a5ff453…b141` | `b304a333…2733` |
+| b2 | 22,697,347 | 21,297,789 | 21,300,958 | 1,057,549,002 | `a489cb00…6c0b` | `bb9aa80b…d0e0` |
+| b3 | 5,785,952 | — | — | 271,430,665 | `8d03b332…707d` | `5a35f8d7…867d` |
+| b4 | 6,232,951 | — | — | 291,619,855 | `7558a6c4…ec75` | `d6c465ac…aec1` |
+| b5 | 6,065,836 | — | — | 280,699,101 | `bd70cca5…805c` | `9bfb92f9…4e2a` |
+| b6 | 6,426,573 | — | — | 307,422,538 | `097dae2e…15e5` | `cd57aa23…713f` |
+
+- Exact row counts for every file are in each manifest's `parquet_rows`.
+- Combined rows total 95,237,404 over the 42 days; primary 90,577,882; sensitivity 90,591,206.
+- **Diagnostics outputs:**
+  - `outputs/step_5_round2_b2/b2_diagnostics_boundary_1200.json`: SHA-256 `3542a841…9ea0`; default boundary 1970-03-31 12:00.
+  - `b2_diagnostics_boundary_1129.json`: `be259c46…c4bc`; minute-precise sensitivity boundary.
+  - `b1b_profile_reproduction.json`: `ceb54e68…0a1f`.
+
+### Validation and conservation (all passed)
+
+- **Per block:** 42 checks, all passed. Every invocation is accounted for: offered = included + Σ exclusion reasons, per scenario and per day. Aggregate token sums, counts and maxima equal the request-level totals from the source. The cap is respected (the primary maximum included `it` is 131,071). Cap exclusions equal recorded minus included requests. The `ct` counters reconcile. Schemas equal round 1.
+- **Across blocks:** the combined blocks equal the full-window request-level accounting. Distinct accounts are computed exactly over the union, never summed across blocks. All sums are exact integers.
+
+**Full 42-day window [1970-03-21, 1970-05-02):**
+- **Offered:** 224,919,899 requests; 133,168 distinct accounts; 132,890 accounts with any recorded tokens.
+- **Primary (cap 131,072):**
+  - included 202,473,255;
+  - excluded 22,446,644 (missing `it`/`ot` 22,371,600; input above cap 75,044; other reasons 0);
+  - input 1,974,075,717,312 tokens; output 69,930,038,679 tokens;
+  - 132,880 eligible accounts; 288 accounts with no eligible workload.
+- **Sensitivity (cap 163,840):**
+  - included 202,527,119 (21,180 above the cap);
+  - input 1,982,025,242,352; output 69,942,834,891;
+  - 132,886 eligible accounts; 282 with no eligible workload.
+- **Zero-workload minutes:** 125 minutes with zero offered requests; 129 with zero primary workload.
+
+| Per-minute statistic (full window) | p99 = x_(59876) | Maximum |
+|---|---|---|
+| Offered requests | 12,571 | 41,362 |
+| Recorded input tokens | 62,495,245 | 67,052,095 |
+| Recorded output tokens | 2,083,631 | 3,381,451 |
+| Primary requests | 8,313 | 10,239 |
+| Primary input tokens | 62,205,253 | 66,572,698 (03-21 18:43) |
+| Primary output tokens | 2,082,834 | 3,373,422 (04-29 01:10) |
+| Sensitivity input tokens | 62,474,461 | 67,052,095 |
+| Sensitivity output tokens | 2,083,492 | 3,381,451 (04-23 17:07) |
+
+**14-day windows, primary scenario:**
+
+| Window | Offered | Accounts | Included | Missing | Above cap | Eligible / no eligible | Sparse rows | Zero minutes | Input p99 / max | Output p99 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| w1 [03-21, 04-04) | 109,893,485 | 130,118 | 93,629,184 | 16,234,005 | 30,296 | 129,828 / 290 | 66,593,084 | 8 | 63,315,683 / 66,572,698 | 2,118,478 |
+| w2 [04-04, 04-18) | 59,512,765 | 11,470 | 56,086,045 | 3,414,175 | 12,545 | 11,464 / 6 | 11,748,024 | 8 | 34,498,527 / 37,485,956 | 1,217,415 |
+| w3 [04-18, 05-02) | 55,513,649 | 12,295 | 52,758,026 | 2,723,420 | 32,203 | 12,287 / 8 | 12,236,774 | 113 | 29,303,717 / 33,475,193 | — |
+
+- w1: input 903,434,928,966; output 30,752,749,847; output maximum 2,285,238; requests p99 8,782; sensitivity input p99 63,646,112.
+- w2: input 564,468,761,647; requests p99 3,359.
+- w3: input 506,172,026,699; output maximum 3,373,422; sensitivity input p99 29,944,699, maximum 35,976,456.
+
+**Per block, primary scenario:**
+
+| Block | Included | Above cap | Eligible accounts | Zero-workload minutes |
+|---|---|---|---|---|
+| b1 | 57,373,375 | 17,916 | 124,147 | 7 |
+| b2 | 36,255,809 | 12,380 | 93,407 | 1 |
+| b3 | 30,168,357 | 7,380 | 9,956 | 4 |
+| b4 | 25,917,688 | 5,165 | 10,929 | 4 |
+| b5 | 25,158,247 | 3,259 | 11,292 | 113 |
+| b6 | 27,599,779 | 28,944 | 11,464 | 0 |
+
+**Zero-request runs within days (newly observed; per-day coverage passed in B1b):**
+- 03-24: 09:55 (1 minute), 10:39–10:40 (2), 11:33–11:36 (4);
+- 04-01: 00:07 (1);
+- 04-07: 14:45–14:47 (3);
+- 04-15: 06:29 (1), 08:52 (1), 15:49–15:50 (2);
+- **04-19: 12:37–13:59 (83)**;
+- 04-20: 04:25–04:35 (11);
+- 04-23: 06:27–06:28 (2), 06:30–06:41 (12), 06:46–06:47 (2).
+
+That is 125 minutes in total. Whether these are service outages, collection gaps or true idleness is unknown. They enter the minute grids as zero-workload minutes, as the approved convention requires, and are not removed or imputed.
+
+### The 1970-03-31 change (descriptive; cause unknown)
+
+**Location:**
+- The change is at minute level, between 11:28 and 11:29.
+- Distinct accounts per minute were about 3,560–3,700 through 11:28, then 643 at 11:29 and 136–148 from 11:30. Offered requests fell from about 4,800 to about 1,550 per minute.
+- It was immediately preceded by a missing-token burst from 11:23 to 11:28: 7,559–15,040 offered requests per minute, of which 3,644–11,312 were missing, with `ttft` missing and `completed_at` mostly present.
+- At hour level there were 16,681 distinct accounts in the 11:00 hour and 1,048 in the 12:00 hour.
+
+**Boundaries used:**
+- The diagnostics use B = 12:00 (hour-aligned, as flagged in B1b) as the default and B = 11:29 as a minute-precise sensitivity. The 12:00 default misplaces about 31 transition minutes into the "before" side. Conclusions are the same under both.
+- These are diagnostic boundaries only. No observation window was changed.
+
+**Account groups (B = 11:29):**
+
+| Group | Accounts | Offered before B (missing %) | Offered after B (missing %) |
+|---|---|---|---|
+| Before only | 119,347 | 76,699,126 (16.10%) | — |
+| Both sides | 8,905 | 21,154,424 (16.72%) | 110,082,408 (5.00%) |
+| After only | 4,916 | — | 16,983,941 (5.77%) |
+
+- With B = 12:00, the groups are 119,830 / 8,434 / 4,904.
+- With a balanced 7 days on each side of 11:29:
+  - before only: 98,697;
+  - both sides: 7,204 (missing 13.03% before, 3.59% after);
+  - after only: 2,612 (3.89%).
+
+**Continuation:**
+- Of the 128,252 accounts active before B, 8,905 were active afterwards.
+- Accounts from before B active in each later block: b3 7,069, b4 7,466, b5 7,526, b6 7,467.
+- Of 74,804 accounts active in the last 24 h before B, 4,410 were active in the first 24 h after.
+- 86.6% of post-change requests (110.08M of 127.07M) come from accounts also active before.
+
+**Concentration of offered requests:**
+
+| | Top-1 share | Top-100 / top-10 share | Accounts for share | HHI |
+|---|---|---|---|---|
+| Before B | 11.07% | top-100 12.9% | 17,231 for 50% | 0.012 |
+| After B | 64.12% (64.34% of primary input) | top-10 72.9% | 3,169 for 90% | 0.415 |
+
+**Dominant account `u2_0081968`:**
+- It is active in about 99.7–99.99% of minutes in every block.
+- Offered-request share by block: b1 10.3%, b2 30.8%, b3 71.5%, b4 62.1%, b5 63.0%, b6 55.0%. Over the full window it has 41.0% of offered requests and 43.1% of primary input.
+- Its missing rate is 17.9% before B and 5.2% after.
+- Other persistent accounts:
+  - `u2_0123905`: after only, from 04-06; about 5.6% of post-change requests;
+  - `u2_0057422`: present in all minutes, about 1%.
+
+**Visible in both offered and filtered demand:** the change appears in offered requests and accounts, recorded demand and primary demand alike. Hourly and daily series are in the diagnostics JSON.
+
+**Function names:**
+- before B: `chat_stream` 88.0%, `chat` 11.6%;
+- after B: `chat_stream` 95.8%, `chat` 3.3%.
+
+**Token, `ttft` and `completed_at` availability:**
+
+| Pattern | Before B | After B |
+|---|---|---|
+| Tokens recorded; `ttft` and `completed_at` present | 72.9% | 91.6% |
+| Tokens recorded; `ttft` missing | 10.9% | 3.3% |
+| Tokens missing; `ttft` missing; `completed_at` present | 8.6% | 0.9% |
+| Tokens, `ttft` and `completed_at` all missing | 7.7% | 4.2% |
+
+**Not inferred:**
+- churn, bans, rate limiting, or any pricing, access-policy or serving cause;
+- that the unchanged rehash round rules out a measurement, collection or routing change. A same-round identity continuity of 8,905 accounts is consistent with an unchanged identity hash, but it does not exclude a change in which requests were collected or routed to this chute.
+
+### Candidate external hypothesis (unverified; recorded only)
+
+**The hypothesis:**
+- A secondary source, [rpwithai.com, "Chutes is no longer free"](https://rpwithai.com/chutes-is-no-longer-free/), dated July 12, 2025, reports that Chutes ended free access around July 10–12, 2025. Under the new terms, a $5 deposit gave access to up to 200 free messages per day.
+- It was provided by the user. It was **not fetched or verified** during B2.
+
+**Conditional date arithmetic:**
+- If normalized 1970-01-01 corresponded to 2025-04-11, then 1970-03-31 (normalized day 89) would correspond to 2025-07-09.
+- That calendar mapping is **unverified**. The dataset README says normalized timestamps do not identify original dates.
+
+**Evidence that would strengthen it:**
+- author confirmation of the timestamp-normalization procedure and calendar offset;
+- independent primary verification of the policy change and its effective date;
+- a matching discontinuity at the same normalized timestamp in other models plausibly affected by the policy;
+- the absence of such a discontinuity in unaffected models or customer populations.
+
+**Evidence that would weaken it:**
+- a different calendar offset;
+- no matching change in other affected models;
+- evidence of a measurement, collection, routing or trace-construction change at that time.
+
+**Limits:**
+- A matching date would establish temporal correspondence, not causation.
+- The hypothesis is **not** used to select boundaries, windows, thresholds, randomization methods or any other empirical assumption, and it was not investigated empirically.
+
+### Missingness (selection diagnostic required by B1b; descriptive)
+
+**Rates:**
+- overall 9.95%; before B 16.24%, after B 5.10% (B = 11:29);
+- by window: w1 14.77%, w2 5.74%, w3 4.91%;
+- by block: 16.9 / 11.2 / 6.1 / 5.4 / 6.6 / 3.3%.
+
+**Concentration across accounts:**
+- 120,745 of 133,168 accounts have at least one missing-token request.
+- Shares of missing requests: top-1 27.5% (`u2_0081968`, 6,160,818 missing, for a 6.7% own missing rate); top-10 31.5%; 4,837 accounts make up 50%. HHI 0.077.
+- The top-10 accounts by missing requests account for 46.1% of offered requests.
+- Missing rate per account (accounts with at least 100 requests): p50 10.9%, p90 28.4%, p99 49.8%.
+
+**Variation over time:**
+- Missing rate per minute (non-empty minutes): p50 4.9%, p90 10.5%, p99 65.1%, maximum 100%.
+- By hour of day: about 5% overnight, peaking at 24.1% in the 12:00 hour and 21.3% at 13:00. Normalized hours are not wall-clock hours.
+
+**Busiest-1% minutes**, ranked by each quantity, missing rate inside the set versus outside:
+
+| Ranking quantity | Full window (605 min) | w1 (202 min) | w2 | w3 |
+|---|---|---|---|---|
+| Offered requests | 71.0% vs 7.0% | 77.1% vs 12.2% | 46.7% vs 5.0% | 18.1% vs 4.7% |
+| Recorded input | 7.1% vs 10.0% | 6.8% vs 14.9% | — | — |
+| Recorded output | 7.7% inside | — | — | — |
+
+- In the full-window offered-request set, `ttft` is missing for 73.8% of requests inside and `completed_at` for 4.1%. All 605 minutes fall before B.
+- Over the full window, the offered-request busiest set has **zero overlap** with the recorded-input, recorded-output and primary-input busiest sets. In w2 the overlap with the recorded-input set is 12 minutes.
+
+**Interpretation:**
+- The busiest minutes by offered requests are dominated by missing-token bursts. The busiest minutes by recorded tokens have *below-average* missingness.
+- So the recorded-token capacity proxy and an offered-request proxy select entirely different peak minutes. This is a material selection caveat for interpreting the recorded-token workload.
+- Not assumed: that missing-token requests were rate-limited, that they consumed or did not consume GPU work, or any imputation.
+
+**Correlations (Pearson, per minute):**
+- offered requests versus missing requests: full 0.78, w1 0.82, w3 0.30;
+- offered versus recorded requests: full 0.78, w1 0.64, w3 0.89.
+
+**Comparison with round 1** (definitions comparable; round-1 values from existing documentation): round-1 W1 missingness was 4.465%, with 7 zero-workload minutes, 63,883 eligible and 64,007 offered accounts.
+
+### Extreme outputs (descriptive; no output threshold introduced)
+
+**Counts of `ot` above each threshold:**
+
+| Threshold | Requests | Accounts |
+|---|---|---|
+| > 16,384 | 566 | 51 |
+| > 32,768 | 48 | 6 |
+| > 131,072 | 28 | 3 |
+| > 1,000,000 | 5 | 2 |
+
+**Accounts with outputs above 1M:**
+- `u2_0144376` (04-24, 15:04 and 15:06): two outputs of 2,142,826 with inputs of 434,257 and 434,188; `chat`, no `ttft`, durations 9.0 and 10.4 s.
+- `u2_0099985` (04-23, 16:05–17:21):
+  - outputs of 1,238,037, 1,080,867 and 1,030,139 with inputs of 190–229k;
+  - plus three requests at 17:07 with output 790,835 and inputs of 152,546–152,547, lasting 3.4–8.0 s.
+
+**Which survive the caps:**
+- All requests with outputs above 1M are excluded by **both** caps, through their inputs.
+- The three 790,835-output requests survive the 163,840 cap only. They drive the sensitivity-scenario output maximum (3,381,451 at 04-23 17:07), contributing about 70% of that minute.
+- 20 of the 28 outputs above 131,072 come from `u2_0044043`, on 03-21/22 and 03-25. These are `chat_stream` requests with inputs of about 3.2–4.7k, outputs of 131–193k, TTFT 1.9–26 s and durations of 60–241 s. They survive the primary cap and each contributes about 6–9% of its minute's output.
+- The multi-million outputs completing in seconds are implausible as generated tokens at normal decode rates. Their reliability is an open question for the author; it is not adjudicated here.
+
+**Provisional descriptive diagnostic (not a derivative; the primary derivative is unchanged):**
+- Excluding outputs above 131,072 moves the full-window primary output p99 from 2,082,834 to 2,081,295. The maximum is unchanged and the busiest-set overlap is 589/605.
+- In w1 the p99 moves from 2,118,478 to 2,116,254.
+- Excluding outputs above 1M changes nothing in the primary scenario.
+- **Not material for the primary scenario.** It is potentially material for the sensitivity-scenario output maximum: any output-maximum result reported under the 163,840 sensitivity should note the 04-23 17:07 records.
+
+### Threshold comparison: 131,072 (primary) versus 163,840 (sensitivity)
+
+**Full window:**
+- **Between the caps** (131,072 < `it` ≤ 163,840): 53,864 requests, 7,949,525,040 input and 12,796,212 output tokens. 176 accounts; top-1 share 55.2%; 15 accounts make up 90%.
+- **Above 163,840:** 21,180 requests, 4,370,518,002 input tokens. 178 accounts; top-1 share 88.2%; HHI 0.78.
+- **Effect of the higher cap:** input p99 +0.433% and maximum +0.72%.
+- **Busiest-set overlap** between the scenarios: input 556/605, output 601/605, requests 604/605.
+
+**Block b6 and 04-29:**
+- In b6 the sensitivity input p99 is +3.41% and the maximum +7.47%; input busiest-set overlap is 44/101.
+- 04-29 minutes in the primary versus sensitivity input busiest sets: b6 46 versus 86; w3 63 versus 139.
+
+**Spike days:**
+- 03-21: 3,051 between the caps;
+- 04-28: 1,562 between, 2,031 above;
+- 04-29: 4,741 between, 15,415 above;
+- also 04-30 and 05-01.
+
+**The 04-28/29 requests above 163,840:**
+- Mostly one or two accounts per hour.
+- `u2_0048357`: 16,479 requests, 3,227,522,704 input tokens; inputs 163,870–261,118; median output 1.
+- `u2_0207680`: 817 requests (04-29, 09:24–11:35).
+- On 04-29, input quantiles above 163,840 are p50 192,796, p90 225,807 and p99 246,315, with 876 distinct values.
+
+**Threshold decision:** 131,072 remains primary; it was fixed before these results and is not selected by outcome. The w3 and b6 sensitivity differences are driven by one or two accounts and should be reported alongside the primary results.
+
+### Uncertainties
+
+- the cause of the 03-31 change, and whether it reflects users, policy, routing or collection;
+- the meaning of missing-token requests, and the selection they induce in peak minutes;
+- the reliability of the extreme outputs;
+- the causes of the within-day zero-request runs;
+- the dominance of a single near-always-on account after 03-31, which limits what account re-timing can change;
+- the calendar mapping, which remains unknown.
+
+### Questions for a future consolidated William Nixon follow-up (not contacted; no email drafted)
+
+These add to the open question recorded in Step 2 about the historical context-length policy.
+1. The timestamp-normalization procedure and the calendar offset of normalized 1970-01-01, if releasable.
+2. Whether the discontinuity at normalized 1970-03-31 11:29 for this chute reflects a known collection, routing, trace-construction or service change.
+3. Why the missing-token rate varies over time (16% versus 5%, and bursts of up to 100% of a minute) and whether its meaning changed.
+4. Whether `ot` values above 1M with second-scale durations are reliable, and how `ot` is measured.
+5. Whether the within-day zero-request runs (e.g. 04-19, 12:37–13:59) are collection gaps or service outages.
+
+### Proposed B3 design (recommendation only; not implemented; requires approval)
+
+**Retain all approved objectives unchanged:**
+- the three 14-day replications w1–w3, each with the four existing counterfactual experiments: whole-day rotations, matched top-10-fixed rotations, coupled random-minute rotations, and independent within-week rotations;
+- the full 42-day whole-day circular rotation;
+- the full 42-day within-week rotation;
+- the 163,840 sensitivity.
+
+No window is replaced.
+
+**Why w1 needs caution:**
+- It straddles the 03-31 change. A whole-day circular rotation within w1 moves pre-change accounts (about 128k, low concentration) into post-change days and vice versa. The counterfactual therefore mixes the two regimes in ways the observed trace never did.
+- The same applies to the 42-day rotations.
+
+**Proposed minimal addition: one regime-preserving sensitivity.** It would be reported alongside, not instead of, the approved experiments.
+- Rotations are restricted to within each regime: [03-21 00:00, 03-31 11:29) and [03-31 11:29, 05-02).
+- 11:29 is the minute-precise location observed in B2. Using it would be a diagnostic choice made after seeing the data, and must be labelled as such.
+- **The noon-versus-midnight boundary:** whole-day rotation needs day-aligned domains, but the change occurs mid-day. Options:
+  - (a) treat 03-31 as a mixed transition day, held fixed in place and excluded from the rotation domains;
+  - (b) use within-regime minute-offset circular rotation over each regime's exact minutes.
+  - Either way, the boundary is never silently relabelled from 11:29 to 00:00 or 12:00. Option (a) is recommended for the whole-day experiments and (b) for the coupled-minute experiment.
+- **Applied to:** w1 (the only straddling 14-day window) and the 42-day designs. w2 and w3 lie wholly after the change, so they are unaffected.
+
+**Optional further proposal:** a sensitivity that holds `u2_0081968` fixed, because it is active in about 99.7–99.99% of minutes and supplies up to 71.5% of a block's requests. This is a proposal only.
+
+**Pending approval:** the random seeds, the number of draws and the convergence criterion. No randomization has been implemented or run.
