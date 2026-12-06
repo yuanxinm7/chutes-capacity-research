@@ -57,7 +57,11 @@ EXPECTED = {
 }
 QUANTITIES = {"input": "it_tokens_sum", "output": "ot_tokens_sum", "requests": "request_count"}
 METRIC_PREFIX = {"input": "input_tokens", "output": "output_tokens", "requests": "request_count"}
-RECOMPUTE_DRAWS = (0, 49, 99)
+RECOMPUTE_DRAWS = {100: (0, 49, 99), 200: (0, 49, 99, 100, 149, 199)}
+# Convergence comparisons per total draw count.  The documented rule compares
+# 75 -> 100 draws; for the approved 200-draw extension the same final-quarter
+# structure (175 -> 200) is primary and 100 -> 200 is reported as a secondary reading.
+CONVERGENCE_WINDOWS = {100: ((75, 100),), 200: ((175, 200), (100, 200), (75, 100))}
 
 
 class ValidationFailure(RuntimeError):
@@ -109,10 +113,16 @@ def _p99_independent(values: np.ndarray) -> tuple[float, int, int]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run-dir", type=Path, required=True)
+    parser.add_argument("--draws", type=int, choices=sorted(RECOMPUTE_DRAWS), default=100)
+    parser.add_argument("--output-subdir", default="analysis", help="separate folder per draw count preserves earlier results")
     arguments = parser.parse_args(argv)
     started = time.monotonic()
     paths = RunPaths(arguments.run_dir.resolve())
-    analysis = paths.root / "analysis"
+    EXPECTED["draws"] = arguments.draws
+    draws = arguments.draws
+    analysis = paths.root / arguments.output_subdir
+    if analysis.exists() and any(analysis.iterdir()) and arguments.output_subdir != "analysis":
+        raise SystemExit(f"refusing to overwrite existing analysis directory {analysis}")
     analysis.mkdir(exist_ok=True)
     failures: list[str] = []
     checks: dict[str, Any] = {}
@@ -120,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
     # 1. Durable run status and every checkpoint, re-verified from disk.
     status = read_run_status(paths.root, verify=True)
     _check(status["run_complete_verified"], "RUN_COMPLETE.json does not verify against run_manifest.json", failures)
-    _check(status["verified_valid_draws"] == list(range(EXPECTED["draws"])), "not exactly draws 0..99 verified", failures)
+    _check(status["verified_valid_draws"] == list(range(EXPECTED["draws"])), f"not exactly draws 0..{draws - 1} verified", failures)
     _check(not status["verified_rejected_draws"], f"rejected draws: {status['verified_rejected_draws']}", failures)
     _check(status["status"]["state"] == "completed", "status state is not completed", failures)
     _check(not status["failure_reports"], "failure reports present", failures)
@@ -203,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
         checks[name] = count
     all_statistics = pa.concat_tables(statistics_tables)
     keys = list(zip(all_statistics.column("experiment").to_pylist(), all_statistics.column("draw_index").to_pylist(), all_statistics.column("period").to_pylist()))
-    _check(len(keys) == len(set(keys)) == 600, f"experiment-draw-period groups: {len(keys)} rows, {len(set(keys))} unique", failures)
+    _check(len(keys) == len(set(keys)) == 6 * draws, f"experiment-draw-period groups: {len(keys)} rows, {len(set(keys))} unique", failures)
     checks["experiment_draw_period_groups"] = len(set(keys))
 
     # 4. Real vectors via the same code path with zero offsets; matched checks.
@@ -258,7 +268,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # Independent recomputation of sample draws (all four experiments, coupled offsets).
     recompute_failures = 0
-    for draw_index in RECOMPUTE_DRAWS:
+    for draw_index in RECOMPUTE_DRAWS[draws]:
         records = catalog.compute_account_rotation_draw(
             derivative, window_start, window_end, connection, summary=derivative_summary, account_order=account_order,
             top_input_accounts=top_accounts, master_seed=EXPECTED["master_seed"], draw_index=draw_index,
@@ -266,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
         if not _vectors_table(records).equals(pq.read_table(paths.draw_directory(draw_index) / VECTOR_FILE)):
             recompute_failures += 1
     _check(recompute_failures == 0, f"independent recomputation mismatches: {recompute_failures}", failures)
-    checks["independently_recomputed_draws"] = list(RECOMPUTE_DRAWS)
+    checks["independently_recomputed_draws"] = list(RECOMPUTE_DRAWS[draws])
     checks["independent_recomputation_mismatches"] = recompute_failures
     connection.close()
 
@@ -281,8 +291,12 @@ def main(argv: list[str] | None = None) -> int:
                     {
                         "experiment": experiment, "period": period, "quantity": name, "statistic": statistic,
                         **ra.real_versus_shifted(real_value, values), **ra.summarize_draws(values),
-                        **{f"convergence_{k}": v for k, v in ra.documented_convergence(values).items()},
-                        "path": ra.convergence_path(values),
+                        **{
+                            (f"convergence_{k}" if (before, after) == CONVERGENCE_WINDOWS[draws][0] else f"convergence_{before}_{after}_{k}"): v
+                            for before, after in CONVERGENCE_WINDOWS[draws]
+                            for k, v in ra.documented_convergence(values, before, after).items()
+                        },
+                        "path": ra.convergence_path(values, tuple(range(25, draws + 1, 25))),
                     }
                 )
     paired = []
@@ -317,9 +331,9 @@ def main(argv: list[str] | None = None) -> int:
             for point in row["path"]:
                 writer.writerow([row["experiment"], row["period"], row["quantity"], row["statistic"], point["n"], point["mean"], point["sd"], point["mcse_mean"]])
     pq.write_table(all_statistics, analysis / "all_draw_statistics.parquet", compression="zstd")
-    _markdown_tables(analysis / "result_tables.md", rows, paired)
+    _markdown_tables(analysis / "result_tables.md", rows, paired, draws)
 
-    _figures(analysis, outcome, real_metrics)
+    _figures(analysis, outcome, real_metrics, draws)
 
     results = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
@@ -329,7 +343,8 @@ def main(argv: list[str] | None = None) -> int:
         "real_metrics": real_rows,
         "summary": rows,
         "paired": paired,
-        "se_change_pct_implied_by_n_alone": ra.expected_se_change_pct_for_stable_sd(),
+        "se_change_pct_implied_by_n_alone": {f"{b}->{a}": ra.expected_se_change_pct_for_stable_sd(b, a) for b, a in CONVERGENCE_WINDOWS[draws]},
+        "convergence_windows": [list(w) for w in CONVERGENCE_WINDOWS[draws]],
         "analysis_seconds": time.monotonic() - started,
         "analysis_measured_peak_rss_bytes": measured_peak_rss_bytes(),
     }
@@ -343,13 +358,13 @@ def main(argv: list[str] | None = None) -> int:
     return 0 if not failures else 1
 
 
-def _markdown_tables(path: Path, rows: list[dict], paired: list[dict]) -> None:
+def _markdown_tables(path: Path, rows: list[dict], paired: list[dict], draws: int = 100) -> None:
     """Human-readable tables; tokens in millions per minute, requests per minute."""
     def scale(quantity: str, value: float) -> str:
         return f"{value / 1e6:,.3f}" if quantity != "requests" else f"{value:,.1f}"
 
     lines = [
-        "# Step 3 initial randomization results (descriptive; seed 42, 100 draws)",
+        f"# Step 3 randomization results (descriptive; seed 42, {draws} draws)",
         "",
         "Tokens in millions per minute; requests per minute. reduction % = 100(real - mean)/real; "
         "excess % = 100(real - mean)/mean. Percentiles are order statistics x_(ceil(q n)).",
@@ -379,20 +394,23 @@ def _markdown_tables(path: Path, rows: list[dict], paired: list[dict]) -> None:
             f"{scale(q, row['mcse_mean'])} | {scale(q, row['p5'])} | {scale(q, row['p95'])} | "
             f"{row['draws_positive']}/{row['draws_zero']}/{row['draws_negative']} |"
         )
-    lines += ["", "## Convergence path (mean, MCSE) at 25/50/75/100 draws", "",
-              "| Experiment | Period | Quantity | Stat | n=25 | n=50 | n=75 | n=100 | Mean change 75→100 % | SE change 75→100 % |",
-              "|---|---|---|---|---|---|---|---|---:|---:|"]
+    marks = list(range(25, draws + 1, 25))
+    before, after = CONVERGENCE_WINDOWS[draws][0]
+    lines += ["", f"## Convergence path (mean ± MCSE) at {'/'.join(map(str, marks))} draws", "",
+              "| Experiment | Period | Quantity | Stat | " + " | ".join(f"n={m}" for m in marks)
+              + f" | Mean change {before}→{after} % | SE change {before}→{after} % | Rule met |",
+              "|---|---|---|---|" + "---|" * len(marks) + "---:|---:|---|"]
     for row in rows:
         q = row["quantity"]
         cells = " | ".join(f"{scale(q, p['mean'])} ± {scale(q, p['mcse_mean'])}" for p in row["path"])
         lines.append(
             f"| {row['experiment']} | {row['period']} | {q} | {row['statistic']} | {cells} | "
-            f"{row['convergence_mean_change_pct_of_100_draw_mean']:.3f} | {row['convergence_se_change_pct']:.1f} |"
+            f"{row['convergence_mean_change_pct_of_100_draw_mean']:.3f} | {row['convergence_se_change_pct']:.1f} | {row['convergence_documented_rule_met']} |"
         )
     path.write_text("\n".join(lines) + "\n")
 
 
-def _figures(analysis: Path, outcome: dict, real_metrics: dict) -> None:
+def _figures(analysis: Path, outcome: dict, real_metrics: dict, draws: int = 100) -> None:
     import matplotlib
 
     matplotlib.use("Agg")
@@ -422,7 +440,7 @@ def _figures(analysis: Path, outcome: dict, real_metrics: dict) -> None:
             axis.set_axisbelow(True)
             for spine in ("top", "right"):
                 axis.spines[spine].set_visible(False)
-        figure.suptitle(f"Full-window {label}: 100 shifted draws (dots, bar = mean) vs real workload (dashed)", color=ink, x=0.01, ha="left")
+        figure.suptitle(f"Full-window {label}: {draws} shifted draws (dots, bar = mean) vs real workload (dashed)", color=ink, x=0.01, ha="left")
         figure.tight_layout()
         figure.savefig(analysis / f"figure_{statistic}_distribution.png", dpi=160)
         plt.close(figure)
@@ -437,7 +455,7 @@ def _figures(analysis: Path, outcome: dict, real_metrics: dict) -> None:
             se = np.array([values[:k].std(ddof=1) / math.sqrt(k) if k > 1 else np.nan for k in n])
             axis.fill_between(n, means - 2 * se, means + 2 * se, color=series, alpha=0.18, linewidth=0)
             axis.plot(n, means, color=series, linewidth=2)
-            for mark in (25, 50, 75, 100):
+            for mark in range(25, draws + 1, 25):
                 axis.axvline(mark, color=grid, linewidth=0.8, zorder=0)
             axis.set_title(f"{experiment_label}\n{'input' if name == 'input' else 'output'} p99", color=ink, loc="left", fontsize=9)
             for spine in ("top", "right"):
@@ -467,7 +485,7 @@ def _figures(analysis: Path, outcome: dict, real_metrics: dict) -> None:
         axis.grid(axis="x", color=grid, linewidth=0.8)
         for spine in ("top", "right"):
             axis.spines[spine].set_visible(False)
-    figure.suptitle("Within-week rotation by period: 100 shifted draws (dots) vs real workload (dashed)", color=ink, x=0.01, ha="left")
+    figure.suptitle(f"Within-week rotation by period: {draws} shifted draws (dots) vs real workload (dashed)", color=ink, x=0.01, ha="left")
     figure.tight_layout()
     figure.savefig(analysis / "figure_within_week_halves_p99.png", dpi=160)
     plt.close(figure)

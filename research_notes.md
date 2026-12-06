@@ -265,7 +265,7 @@ Finish organizing files and first Git commit, then inspect Chutes metadata and p
 - This local-only diagnostic reused the completed derivative manifest and queried the immutable local source only for fields unavailable in the aggregates. It did not rerun or replace any filtering derivative. The focus band is valid-account, valid-token requests with `131072 < it <= 163840`: 13,158 requests (0.01331% of 98,827,028 valid recorded-token requests), 1,941,467,201 input tokens (0.2605% of valid recorded input), and 2,946,578 output tokens (0.00728% of valid recorded output). These are exactly the validated 163,840-minus-131,072 differences.
 - In that focus band, all requests have `completed_at`; none has negative duration. TTFT is missing for 1,876 (14.26%). Approximate p50/p90/p99/p99.9 are: output tokens `1/550/3,951/5,529`; known TTFT seconds `1.60/82.93/124.74/197.07`; and duration seconds `1.73/109.20/240.82/357.11`. These fields remain telemetry, not success or physical-work labels. Adjacent bands differ sharply: 128,001--131,072 has 8,292 requests and 1.067B input tokens, while 163,841--256,000 has 45,905 requests and 9.897B input tokens but p50 output of one token.
 - Focus-band input is concentrated: the top three accounts contribute 63.14% (accounts `u1_0115119`, `u1_0072777`, and `u1_0062728`); the top ten contribute 86.84%. Its largest minute is normalized `1970-01-30 22:07` with 4,250,259 input tokens (0.219% of focus-band input). This describes the retained source only and does not diagnose account behavior.
-- Existing derivatives show that moving from 131,072 to 163,840 raises approximate p99 minute input demand from 50,753,913 to 50,905,700 (+151,787; 0.30%) and the maximum from 55,846,450 to 55,962,580 (+116,130; 0.21%). The input busiest-1% sets overlap in 193 of 202 minutes. The 163,840 peak is `1970-02-08 13:21`; it includes 154,716 focus-band tokens, while the 131,072 peak at `1970-02-08 13:49` contains no focus-band tokens. Output p99 and peak change only trivially; request-count p99 is unchanged. Thus the 13,158-request band is locally meaningful but does not drive the largest no-cap sensitivity.
+- *(Step 3d note: these p99 values are DuckDB `approx_quantile` estimates over the 20,153 observed minutes; the exact approved order statistics are 50,806,817 and 50,909,228. See Step 3d.)* Existing derivatives show that moving from 131,072 to 163,840 raises approximate p99 minute input demand from 50,753,913 to 50,905,700 (+151,787; 0.30%) and the maximum from 55,846,450 to 55,962,580 (+116,130; 0.21%). The input busiest-1% sets overlap in 193 of 202 minutes. The 163,840 peak is `1970-02-08 13:21`; it includes 154,716 focus-band tokens, while the 131,072 peak at `1970-02-08 13:49` contains no focus-band tokens. Output p99 and peak change only trivially; request-count p99 is unchanged. Thus the 13,158-request band is locally meaningful but does not drive the largest no-cap sensitivity.
 - The no-cap and primary input maxima occur at different minutes. At no-cap peak `1970-02-07 22:01`, total input is 70,483,692 versus 41,791,047 under the primary rule: a 28,692,645-token reduction, almost entirely a single excluded request from `u1_0102722` (27,790,548; 96.86% of that minute’s excluded input). At the primary peak `1970-02-08 13:49`, no-cap input is 57,567,472 versus 55,846,450: 1,721,022 excluded tokens, led by `u1_0115119` (1,074,587) and `u1_0072777` (646,435). The often-quoted 14,637,242 difference between the two *scenario maxima* is therefore not an account-level subtraction at one shared timestamp; it is the difference between maxima at different minutes. It cannot be attributed to accounts without that distinction.
 - Recommendation: retain 131,072 as the provisional primary threshold. It is directly supported by DeepSeek’s official open-weight statement, was predeclared before outcome review, and its interpretation remains conservative. Retain 163,840 as a mandatory sensitivity case because the official config states that value and the local differences are nonzero. Neither threshold is confirmed as the historical Chutes limit, and no scenario should be selected because it produces a preferred peak or later capacity result.
 - Add to the outstanding consolidated questions for William Nixon: what `max_model_len`/context policy and engine setting applied historically to chute `154ad01c-a431-5744-83c8-651215124360`, whether the public `it` field was measured before or after any context validation/truncation, and whether model deployment revisions changed that setting during the selected period. Do not contact him or draft a separate message yet.
@@ -486,3 +486,86 @@ Matched per-draw paired differences (mean ± MCSE; draws with positive differenc
 - This SE outcome is largely mechanical. If the SD were unchanged, `s/√n` alone changes by √(100/75) − 1 = 15.47% between 75 and 100 draws, so the criterion fails by construction unless the SD happens to fall. This was identified and tested (`tests/test_rotation_analysis.py`) before the run's results were available. The observed SD changes were mostly below 10%.
 - No criterion, seed, or method has been changed. The literal rule says to add batches of 100. At 200 draws the n-only SE change from 175 to 200 is about 6.9%, so a second batch would likely satisfy it, at about 9 minutes of compute. The alternative is a user decision to amend the SE component (e.g., to SD stability). Either requires approval.
 - **Uncertainty types:** Monte Carlo standard errors (≤ 0.07 M tokens/min for any mean) describe only randomization precision. They say nothing about uncertainty from future traffic, alternative 14-day windows or models, the token cap, the arrival-minute proxy, the null `ct` field, or the choice of counterfactual. The real values come from one observed window.
+
+## Step 3d: 200-draw extension of the seed-42 experiment (December 6, 2026)
+
+### Real p99 reconciliation (resolved; quantile convention only)
+
+- The context-limit diagnostic's real primary input p99 of 50,753,913 tokens/minute came from DuckDB `approx_quantile(it, 0.99)` (a t-digest approximation). It was computed over per-minute sums from the sparse derivative, so it covered only the 20,153 observed minutes (local Codex transcript, 07:12Z December 6). Re-running that exact query locally reproduces 50,753,913.154 (and output 2,860,376.809). The non-integer values are themselves evidence of interpolation.
+- The approved exact order statistic `x_(19959)` over all 20,160 minutes, including the 7 zero-workload minutes, is **50,806,817** input tokens/minute (output 2,859,731; requests 6,970). Its neighbours are `x_(19958)` = 50,788,827 and `x_(19960)` = 50,812,478. The zero minutes do not change it: the same ceil rule on the 20,153 observed minutes selects position 19,952 and the same value, because the 7 zeros sit below it. DuckDB `quantile_disc` gives the same value. For reference, linear-interpolation conventions give 50,796,203 (NumPy, 20,160 minutes) and 50,797,462 (20,153 minutes).
+- The discrepancy (−52,904; −0.104%) is therefore attributable solely to the quantile estimator. The primary derivative SHA-256, window, minute count, and totals (730,946,724,549 input; 40,476,160,011 output; 98,760,905 requests) are unchanged, and the real vector built by the experiment code conserves those totals exactly.
+- The same convention issue applies to the earlier 163,840 diagnostic. Its exact `x_(19959)` is **50,909,228** (versus approximate 50,905,700), so the exact 131,072→163,840 p99 increase is +102,411 (0.20%) rather than the approximate +151,787 (0.30%). The maxima (55,846,450 and 55,962,580) were already exact. The historical diagnostic text is retained with an inline pointer. All Step 3 experiment values use exact `x_(19959)` (full window) and `x_(9980)` (each 10,080-minute half).
+
+### Execution
+
+- **Before resuming:** no extension process or draw beyond 99 existed. `status --verify` validated all 100 checkpoints, the code fingerprint was unchanged (`da7e62d5…b9e8`), the laptop was on AC power, and 199 GiB of disk was free.
+- **Preserved 100-draw results:** the 100-draw analysis was copied, unchanged and checksum-verified, to the read-only `analysis_100_draws_snapshot/` (manifest SHA-256 `08ffc2e0…990f`; the original `analysis/` is also untouched). The 100-draw `run_manifest.json` (`fd75647c…1914`) and `RUN_COMPLETE.json` (`075f3173…8573`) were copied read-only into `history/`, and the runner also archived the old completion marker there.
+- **Run:** launched detached into the same run directory with `--target-draws 200 --master-seed 42`. Session `20261206T085515Z-488664ee` (PID 29169) found 100 valid draws, quarantined nothing, and computed only draws 100–199. There was no interruption, failure report, crash traceback, or recovery event.
+- **Time:** wall time 9 min 28 s (08:55:15–09:04:44Z), including the identity check and re-validation of the 100 existing checkpoints. Mean 5.24 s per draw (compute 5.08 s mean, 5.49 s max).
+- **Memory and disk:** measured whole-process lifetime peak RSS (`ru_maxrss`) was 2,336,489,472 bytes (2.18 GiB). The sampled peak RSS during the new draws was only 574,488,576 bytes. The sampler starts after the identity check and checkpoint scan, so it does not cover them, and macOS memory compression under existing swap pressure (about 10.5 GiB of swap in use before Step 3c) can lower current RSS. The measured peak is the authoritative figure, and the sampled figure must not be read as the session peak. Sampled DuckDB temp size was 0 bytes. Draw storage grew from 132 MB to 265 MB.
+- **Provenance:** run identity is unchanged, `7b39ba269bd83a310e356f6041e500419976ed4e76fb5085d566a6c56da7e688`. New `run_manifest.json` SHA-256 `f73bbea7c277c2e273852e384f2843b03ac564827e08cfa5ffbe384a8be62bcd`; `RUN_COMPLETE.json` `bb87171e6847d490fce9ca77cc99f589867a274135338208208a324a80e263f6` (target 200). Files and markers for draws 0–99 in the new manifest are byte-identical to the 100-draw manifest.
+
+### Validation across all 200 draws (all passed)
+
+- [analyze_step_3_randomization.py](/Users/yuanxinma/Documents/chutes-capacity-research/scripts/analyze_step_3_randomization.py) `--draws 200 --output-subdir analysis_200_draws` re-verified all 200 checkpoints and found 1,200 unique experiment/draw/period groups. Each of the following had zero failures:
+  - full-window conservation (800 vectors);
+  - minute-grid checks, including the 7 zero minutes;
+  - p99 against an independent NumPy order statistic and the at-most-201/100 exceedance rule (ties included);
+  - within-week half recombination;
+  - the top-10 matched-draw identity for all 200 draws.
+- Independent recomputation of draws 0, 49, 99, 100, 149, and 199 was byte-identical. Provenance and identity checks all passed.
+- The first 100 draws reproduce the snapshot's 100-draw means and standard errors exactly.
+- Analysis took 90 s, with peak RSS 2.41 GB.
+- **Outputs (Git-excluded, `analysis_200_draws/`, manifest SHA-256 `bd7a48d04123a3e4fec55eb9e054369eece8f67d3f653f39ba90ea5c8c920386`):**
+  - `results.json`, `summary_by_experiment.csv`, `paired_contrasts.csv`, `convergence_path.csv`, `result_tables.md`;
+  - `all_draw_statistics.parquet` (`a7e18a08…1861`) and `real_minute_vectors.parquet` (`e7d8f56c…72ed`, identical to Step 3c);
+  - four figures.
+
+### 200-draw results (millions of tokens per minute; descriptive counterfactual contrasts)
+
+Same definitions as Step 3c (reduction % uses real as denominator; excess % uses mean shifted; P5/P95 are order statistics; MCSE = s/√200). Real p99 input 50.807, output 2.860; real max input 55.846, output 3.165.
+
+| Experiment | Quantity | Shifted p99 mean (median; SD; P5–P95; MCSE) | Reduction % | Excess % (100-draw) | Shifted max mean (SD) | Max reduction / excess % |
+|---|---|---|---:|---|---|---|
+| Whole-day (primary) | input | 40.790 (40.759; 0.134; 40.615–41.049; 0.009) | 19.72 | 24.56 (24.58) | 43.749 (0.693) | 21.66 / 27.65 |
+| Top-10 fixed | input | 40.925 (40.918; 0.139; 40.711–41.184; 0.010) | 19.45 | 24.15 (24.15) | 43.652 (0.604) | 21.83 / 27.93 |
+| Random-minute | input | 38.916 (38.898; 0.145; 38.740–39.155; 0.010) | 23.40 | 30.56 (30.58) | 41.635 (0.615) | 25.45 / 34.13 |
+| Within-week (14 d) | input | 44.961 (44.939; 0.133; 44.776–45.190; 0.009) | 11.51 | 13.00 (13.01) | 47.970 (0.602) | 14.10 / 16.42 |
+| Whole-day (primary) | output | 2.270 (2.261; 0.046; 2.216–2.356; 0.003) | 20.61 | 25.96 (26.03) | 2.475 (0.070) | 21.80 / 27.88 |
+| Top-10 fixed | output | 2.270 (2.264; 0.045; 2.214–2.361; 0.003) | 20.61 | 25.97 (25.98) | 2.477 (0.071) | 21.76 / 27.81 |
+| Random-minute | output | 2.253 (2.244; 0.042; 2.207–2.333; 0.003) | 21.20 | 26.91 (26.97) | 2.468 (0.065) | 22.02 / 28.24 |
+| Within-week (14 d) | output | 2.621 (2.615; 0.030; 2.582–2.675; 0.002) | 8.36 | 9.13 (9.19) | 2.806 (0.052) | 11.35 / 12.80 |
+
+- Within-week halves (p99 reduction / excess %): input days 0–6 5.44 / 5.75; days 7–13 12.44 / 14.21. Output days 0–6 12.68 / 14.52; days 7–13 8.64 / 9.46. The full-window and second-half maxima coincide (real and shifted).
+- No shifted draw reached the real p99 or maximum for any experiment, period, or quantity.
+- **Paired per-draw differences (mean ± MCSE; draws positive):**
+  - Top-10 fixed − whole-day (matched): input p99 +0.135 ± 0.013 (163/200); input max −0.097 ± 0.063 (96/200); output p99 −0.000 ± 0.001 (97/200); output max +0.001 ± 0.004 (102/200).
+  - Whole-day − random-minute (coupled): input p99 +1.874 ± 0.008 (200/200); input max +2.114 ± 0.066 (197/200); output p99 +0.017 ± 0.002 (157/200); output max +0.007 ± 0.005 (108/200).
+  - Within-week − whole-day (not matched; index-paired only): input p99 +4.171 ± 0.013; output p99 +0.350 ± 0.004 (200/200 each).
+- **Stability versus 100 draws:** every token-demand excess percentage moved by at most 0.25 percentage points (request-count maxima by at most 0.36) (e.g., primary input p99 24.58% → 24.56%, within-week 13.01% → 13.00%). Signs, ordering, and interpretation of every contrast are unchanged. Within-week retains 58% (input) and 41% (output) of the primary p99 gap, and holding the top ten fixed accounts for about 1.3% of the input p99 gap.
+
+### Convergence (documented rule applied unchanged)
+
+- **Rule:** the mean change must be at most 1% of the later mean, and the SE change must be at most 10%, with the SE change defined as `|SE_later − SE_earlier| / SE_later` (denominator: the later, larger-n standard error).
+- **Which comparison:** the documentation specifies 75→100 and then "add batches of 100" without restating the comparison window. Before the 200-draw outputs were generated, the analysis code fixed the primary reading as the same final-quarter comparison, **175→200**, with **100→200** reported as a secondary reading.
+- Running means ± MCSE at 25…200 draws are in `result_tables.md` and `convergence_path.csv`. For example, primary input p99 runs 40.809, 40.793, 40.796, 40.782, 40.788, 40.788, 40.784, 40.790 (MCSE 0.031 → 0.009); primary output p99 runs 2.281 → 2.270.
+- **175→200 (primary):** both components are met for all 36 outcomes (4 experiments, 6 period rows, input/output/requests, p99 and max). Mean change ≤ 0.096%; SE change ≤ 9.7%.
+- **100→200 (secondary):** the mean component is met everywhere, but the SE component fails for all 36 outcomes, because a stable SD alone implies √2 − 1 = 41.4% SE change.
+- **75→100 (original):** still fails for most outcomes, as reported in Step 3c.
+- **Conclusion:** the experiment satisfies the documented rule under the predeclared final-quarter reading. Under the 100→200 reading it does not, and cannot, for mechanical reasons. No further draws were run.
+- **Methodological limitation:** the SE of a Monte Carlo mean shrinks as 1/√n by construction. Comparing SEs across nested sample sizes therefore measures sample-size growth, not instability: a stable SD implies 15.5% (75→100), 6.9% (175→200), or 41.4% (100→200) change. The 175→200 pass is itself largely mechanical (observed 0.0–9.7% against 6.9% expected), so it is weak evidence of stability beyond what the mean component and the small MCSEs already show.
+- **Proposed criterion for future experiments (pending approval; not applied retroactively):**
+  - (1) **Precision:** for each primary outcome, 1.96 × MCSE of the shifted mean is at most 1% of the absolute real−shifted contrast and at most 0.25% of the shifted mean.
+  - (2) **Distributional stability:** the sample SD and the P5/P95 order statistics change by at most 10% between n/2 and n draws. Unlike the SE, the SD does not shrink mechanically.
+  - (3) **Batch agreement:** the means of four equal consecutive batches lie within ±3 batch-MCSE of the overall mean.
+  - (4) A fixed minimum draw count and maximum batch extensions, both prespecified.
+  - For reference only (not a convergence decision): at 200 draws, 1.96 × MCSE for primary input p99 is 0.019M, 0.19% of the 10.02M contrast.
+
+### Interpretive limits retained
+
+- **Primary whole-day contrast:** includes temporal alignment beyond preserved time-of-day patterns, potentially shared trend and between-week differences.
+- **Within-week:** preserves account-level weekly totals but not within-week trends, and does not identify a causal effect.
+- **Top-10 fixed:** shows the aggregate contrast is not mainly driven by those ten accounts' own timing. It does not establish that large accounts are irrelevant or that smaller accounts contribute equally.
+- **Random-minute:** not a causal decomposition of daily cycles versus surprise bursts.
+- **Monte Carlo uncertainty:** excludes uncertainty across windows, token treatment, workload measurement, and future traffic.
+- **Capacity, cost, and power:** token-demand excess is not yet an equivalent GPU-capacity, dollar, or power premium.

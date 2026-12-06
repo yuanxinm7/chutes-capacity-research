@@ -94,11 +94,17 @@ def convergence_path(values: Sequence[float], checkpoints: Sequence[int] = (25, 
     return path
 
 
-def documented_convergence(values: Sequence[float]) -> dict[str, float | bool]:
-    """Apply the predeclared 75-to-100-draw rule exactly as documented."""
-    if len(values) < 100:
-        raise ValueError("the documented rule needs 100 draws")
-    at_75, at_100 = convergence_path(values, (75, 100))
+def documented_convergence(values: Sequence[float], n_before: int = 75, n_after: int = 100) -> dict[str, float | bool]:
+    """Apply the predeclared rule (default 75 -> 100 draws) exactly as documented.
+
+    The mean change is a percentage of the later (``n_after``) mean; the SE
+    change is ``|SE_after - SE_before| / SE_after``, i.e. relative to the later
+    standard error.  Output key names keep the historical ``100_draw`` label for
+    the later sample, whatever ``n_after`` is.
+    """
+    if len(values) < n_after or not 2 <= n_before < n_after:
+        raise ValueError("invalid convergence window for the available draws")
+    at_75, at_100 = convergence_path(values, (n_before, n_after))
     mean_change_pct = 100.0 * abs(at_100["mean"] - at_75["mean"]) / abs(at_100["mean"])
     se_change_pct = 100.0 * abs(at_100["mcse_mean"] - at_75["mcse_mean"]) / at_100["mcse_mean"]
     sd_change_pct = 100.0 * abs(at_100["sd"] - at_75["sd"]) / at_100["sd"]

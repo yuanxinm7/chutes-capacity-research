@@ -62,3 +62,15 @@ def test_documented_convergence_rule_and_its_mechanical_se_change() -> None:
     assert expected_se_change_pct_for_stable_sd() == pytest.approx(15.47, abs=0.01)
     assert result["se_change_pct"] == pytest.approx(15.47, abs=0.2)
     assert not result["documented_rule_met"]
+
+
+def test_documented_convergence_window_for_extension_uses_later_se_denominator() -> None:
+    values = [10.0 + (1 if i % 2 else -1) for i in range(200)]
+    result = documented_convergence(values, 175, 200)
+    # Stable SD: |s/sqrt(200) - s/sqrt(175)| / (s/sqrt(200)) = sqrt(200/175) - 1 = 6.90%.
+    assert expected_se_change_pct_for_stable_sd(175, 200) == pytest.approx(6.90, abs=0.01)
+    assert result["se_change_pct"] == pytest.approx(6.90, abs=0.1)
+    assert result["documented_rule_met"]
+    assert documented_convergence(values) == documented_convergence(values[:100])
+    with pytest.raises(ValueError):
+        documented_convergence(values[:150], 175, 200)
