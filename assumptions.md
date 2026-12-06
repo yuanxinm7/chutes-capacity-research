@@ -175,3 +175,18 @@ Use replica-level sustainable capacity and round up to whole replicas. Compare r
 | Cross-round comparison | Existing validated derivatives only; R1 from Step 2 derivatives, R2 W1–W3 from the round-2 B2 combined files; no account linking; no alignment contrasts | R1 lacks minute-level TTFT/`completed_at` missingness in this table |
 | Gate D replication | Round-2 14-day experiment set plus matched `whole_day_cap163840` in the same run (shared offsets/account order); seeds 5301/5401; exactly 100 draws | Including the matched sensitivity was a design choice made under the conditional authorization; it does not change the four primary experiments' offset streams |
 | Gate D convergence | Unchanged prospective criterion; not met (max statistics only); recommended totals 800 (R3) / 650 (R4); no automatic extension | Extension requires approval |
+
+## Step 7 consolidated empirical synthesis (December 6, 2026)
+
+| Item | Decision | Basis / limitation |
+|---|---|---|
+| Percentage conventions | Primary: reduction = (real − mean randomized)/real. Continuity: excess = (real − mean randomized)/mean randomized. Differences in pp; ratios are relative changes; always labelled | Neither is a GPU-capacity saving or premium |
+| Paired contrasts | Per-draw A − B on identical draw identities (alignment checked); scale = real primary value of the same metric; Δ reduction (pp) = −mean(A − B)/real | Pairing type (matched / coupled / index-paired) reported; MCSE valid for all |
+| Attenuation | Absolute (demand units), pp, and relative share of the unrestricted contrast; positive = constrained smaller | Descriptive; not a causal decomposition; can be negative (round-2 W1) |
+| Gate D rule | Researcher-defined, not previously approved or validated; thresholds unchanged; fixed before Gate D diagnostics but after Gate C daily profiles were seen | No effective-account/HHI test; absolute share changes; consecutive days only; non-triggering ≠ stationarity |
+| R4 composition shift | Week-aligned (day 8); the approved within-week counterfactual already preserves it (within − whole = +2.88% of real input p99) | Regime-preserving R3 variant (Jun 30) optional, not run, needs approval |
+| Workload profiles | Daily, hourly and weekly active accounts, sustained activity, busiest-minute missingness from existing account-minute derivatives | Round 1 lacks TTFT, completion-time and pre-cap recorded-token minute fields; round-2 conditional completion-time and streaming splits are unavailable |
+| Round-1 convergence | Judged by its own documented rule; MCSE shown descriptively | B3 criterion not applied retrospectively |
+| Missing-token p99 | Not a gating convergence outcome; MCSE reported descriptively | Criterion unchanged |
+| Capacity handoff | Use the saved joint (input, output) minute vectors per draw; compute any capacity statistic per minute before summarizing | Marginal p99s cannot be summed or converted separately; precision of derived outcomes must be assessed then |
+| Request-level preservation | 31 round-1/2 request-level sources: recorded sizes unchanged; bytes not re-verified | Rereading not authorized |
