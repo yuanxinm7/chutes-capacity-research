@@ -25,3 +25,6 @@ outputs/step_5_round2_b2/
 # Step 5 B3 randomization runs and the separate performance-pilot runs (empirical artifacts, logs)
 outputs/step_5_round2_b3/
 outputs/step_5_round2_b3_pilot/
+
+# Step 6 Gate A footer-inspection runs and round-1 screening calibration (metadata, logs, empirical outputs)
+outputs/step_6_*/

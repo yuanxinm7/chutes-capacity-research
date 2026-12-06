@@ -2496,3 +2496,86 @@ Whole-day input p99 meets the criterion in every window. No window was extended;
 - Runs: `outputs/step_5_round2_b3/{w1,w2,w3,full_42d}_research_20261206/` — RUN_COMPLETE `141dd955…`, `6e7d9220…`, `80201dc2…`, `58d1c86c…`; run identity `2371dbe0…`, `ed00189…`, `e5b5c01c…`, `0a0096dd…`; real vectors `f479609c…`, `5d9bec51…`, `5f08db27…`, `3997a00c…`. Each run directory holds `independent_validation.json` and `validation_reproduction/`; driver and telemetry logs sit beside each run directory.
 - Analysis: `outputs/step_5_round2_b3/analysis_20261206/` (produced by `scripts/analyze_step_5_b3_results.py`); `analysis_manifest.json` `160073b7…` lists every output checksum, e.g. `summary_by_experiment.csv` `6ae39c93…`, `paired_contrasts.csv` `1b10bf2b…`, `convergence.json` `1fb4381f…`, `all_draw_statistics.parquet` `18cd1f73…`. Round-1 input summary `e7cfef1c…`.
 - B3b pilot runs and all earlier artifacts are unchanged.
+
+## Step 6: diversified-model screening in later rehash rounds — Gate A preparation (December 6, 2026; local implementation approved; Gate A execution authorized once prerequisites pass)
+
+### Motivation and status
+
+- In the completed DeepSeek-V3-0324 experiments, demand-alignment contrasts were large in round 1 (whole-day input-p99 excess ≈ +24.6%), smaller in round-2 W1 (+8.3%; +11.4% regime-preserving) and about zero or slightly negative in W2/W3. W1 spans the March 31 account-population discontinuity, after which the observed active population contracts and `u2_0081968` carries ≈64% of primary input demand.
+- Hypothesis (not established causally or statistically): substantial cross-account alignment effects may be associated with large, diversified active-account populations. Population, concentration, demand level, missingness, observation period and possibly other platform conditions change together.
+- Purpose: identify candidate workloads in later rounds that could support a future replication under a different observed population structure. This is screening, not a randomization experiment. Observed accounts are not verified distinct customers or independent demand sources.
+- **Rounds 3 and 4 are unverified.** No local source establishes their existence, boundaries or duration. The only hint is an unconfirmed reference note ("~4 rounds (confirm)", IDs reset about every 3 months), and observed round lengths (round 1 ≈51 days in the data, round 2 ≥75 days) do not fit a 3-month cycle.
+
+### Starting position (verified from existing local metadata)
+
+- Footers of shards 2–12 are held in the Gate A/A2/A3 manifests, re-verified by SHA-256 (`45cc8ece…`, `b7b7b9e0…`, `7ad5a633…`). They show no ordering, overlap or round anomaly, and every row group from shard 3 RG 86 through shard 12 RG 135 is round 2/2. Round 2 is therefore established through `1970-05-06 03:15:11.035681` (shard 12, last row group). Round 3 cannot begin earlier; inspection starts at shard 13. Shards 0–1 were inspected in Step 1 but are not needed as anchors.
+- Shards 13–44 (32 shards, ≈4.35 billion rows) are uninspected. At the observed 11.4–21.1M rows per normalized day they span roughly 206–382 days (estimate).
+- Rule regression: applied to the local shard 2–12 metadata, the new complete-day rule reproduces the earlier approved round-2 choice (first qualifying day 02-21; baseline `[02-21, 03-21)`).
+
+### Implementation (local; no remote request made)
+
+- `src/round_discovery.py` (pure): validation of ordering assumptions (missing statistics or null counts, null round values, unordered minima, overlap, round decrease, skipped round within or between row groups); maximal pure-round segments; the conservative complete-day rule; round observations (first/last shard and row group, metadata ranges, pure segments, mixed row groups, unresolved start/end transitions, dataset endpoint versus round end); the earliest-valid-window rule; exact four-field (`user_id`, `chute_id`, `rehash_round`, `started_at`) projections over conservatively overlapping row groups.
+- `src/gate_a_inspection.py`: a budgeted transport passed to the **unchanged** validated reader (`read_remote_parquet_metadata`, `map_shard_row_groups`); sequential inspection with the stop rule; a durable fsynced HTTP journal and events log; checksummed per-shard records written atomically; resumption from durable records; a run lock; locked-plan identity (plan SHA-256, code fingerprints, anchor manifest hashes).
+- `scripts/run_gate_a_round_discovery.py`: `build-plan` (local), `run` (remote; requires `--confirm-approved-metadata-access`), `analyze` (local). `scripts/inspect_trace_footers.py` is reused for its pinned constants and kept byte-identical (`115e878c…`), because its hash is embedded in earlier provenance.
+- **Correction to earlier Gate A records:** those runs followed redirects through urllib, which reads and discards each redirect body. Their reported body totals therefore omitted a few small redirect bodies; the earlier notes' "redirect bodies were not read" was inaccurate. The new transport follows redirects manually and never reads a redirect body.
+
+### Network accounting conventions and limits (approved; locked in the plan)
+
+- **Application request:** one logical request issued by this code, either the single pinned-revision `paths-info` `POST` or one Parquet range `GET` to the pinned `resolve` URL. It is counted against the 65-request limit before it is sent. 65 = 1 + 2 × 32 shards, as originally derived.
+- **Redirect hop:** a follow-up `GET` to a 3xx `Location`. Hops are counted separately: at most 1 per application request and 64 overall, only to `us.aws.cdn.hf.co`, and redirect bodies are never read. A `paths-info` redirect is an anomaly.
+- **Response-body bytes:** bytes actually returned by `read()` on final responses, against the 8,000,000-byte cumulative budget. The declared `Content-Length` is checked against the remaining budget before any body byte is read, and each read is capped, so the budget can be exceeded by at most one byte, after which the run stops. Declared lengths are not treated as proof of transfer.
+- **Range reads:** a request longer than 262,144 bytes (the footer review threshold) is not sent. Responses must be 206 with `Content-Length` equal to the requested range; the reader additionally checks the exact `Content-Range`, and a 200 full-file response is rejected without reading its body. The 1 MiB absolute footer cap is unchanged. The `paths-info` response must be 200, at most 65,536 bytes, and list every planned shard.
+- **Not measured by this accounting:** headers, TLS, redirect transport and unrelated machine traffic. A machine-wide received-bytes delta is recorded for context only.
+- **No automatic retries.** A stopped session cannot resume without an explicit acknowledgment flag. An interrupted session resumes from durable records, and any exchange without a completion record is charged at its declared or requested size.
+- **Expected use (estimate from observed footer sizes):** 7,171,296 body bytes, 65 application requests and 64 redirect hops if all 32 shards are needed.
+
+### Stop rule
+
+Shards are inspected in ascending order. The run stops after the shard containing the first row group whose `rehash_round` minimum exceeds 4, which establishes that round 4 has ended. A mixed row group with minimum ≤ 4 is not a stop. Otherwise the run stops after shard 44, where the dataset endpoint is not a round end. It also stops on any anomaly: metadata, schema, network, reader rejection, missing shard or budget.
+
+### Locked window rule
+
+- A day `[D, D+1)` qualifies only inside a run of consecutive pure row groups for the target round (min = max = round, zero round nulls). The run's first inclusive minimum must be ≤ D and its last inclusive maximum ≥ D+1.
+- Mixed row groups and the open interval between a pure-round row group and an adjacent row group of any other round are unresolved. No day touching them qualifies.
+- From the first qualifying day: the first 28 days are a reserved baseline (never acquired), and the next 7 days are the ranking window. The window is exactly 10,080 minutes, all 35 days must qualify, and intervals are half-open.
+- An adjacent row-group gap over one hour inside the 35 days stops for review. A gap does not establish an outage or zero demand, and footer coverage does not establish activity in every minute. A round that cannot hold 28 + 7 days is reported; it is never shortened or moved.
+
+### Prospective Gate B definitions (approved; Gate B not implemented or authorized)
+
+- **Fields:** `user_id`, `chute_id`, `rehash_round`, `started_at` only.
+- **Aggregation:** exact request counts by chute, valid within-round account and normalized hour, with separate invalid-account chute-hour buckets and no invalid raw identifiers kept.
+- **Denominators:** total and valid-account invocation-row counts are kept separately. Concentration uses the valid-account denominator and complete window-level per-account counts; daily or hourly distinct counts are never summed.
+- **Ranking:** distinct valid accounts (descending), then **total observed invocation rows** (descending), then `chute_id` (ascending). Step 1.4c used valid-account requests as its secondary key.
+- **Primary:** ≥ 10,000 accounts, largest-account share ≤ 20%, top-10 share ≤ 50%, median daily active accounts ≥ 2,000, and valid-account rows on all seven days.
+- **Secondary:** ≥ 5,000 accounts and median daily active accounts ≥ 1,000, with the other criteria identical. A primary chute is not also counted as secondary.
+- **Near-threshold:** fails exactly one quantitative criterion of the category, within 10% relative of its threshold, and meets every other criterion including coverage.
+- **Validity flag:** invalid-account rows above 1% of a chute's rows, reported separately from qualification status.
+- **Shortlist:** the top 10 plus all primary, secondary and near-threshold chutes.
+- **Shortlist diagnostics:** daily median, minimum and maximum active accounts; hourly midpoint median (plus the order-statistic median), maximum and distribution over all 168 hours including zero hours; zero-activity hours; the share of requests in the 24 busiest individual hours (ties broken by timestamp; not a contiguous interval); and the max/median hourly ratio, undefined when the median is zero.
+- **Retention (approved in principle):** Git-excluded chute-account-hour counts, invalid buckets, chute-day/chute-hour summaries, rankings, classifications, validation records and telemetry, with schemas, row counts and checksums. The 20–150 MB per round size is provisional.
+- **Model metadata:** the only local copy is a non-durable 3-column derivative in `/private/tmp` (SHA-256 `42c8c32c…`, never recorded by Step 1.4c). The paper repository's `chute_models.csv` is not the pinned dataset table. A pinned retrieval of `chute_models.parquet` is accepted in principle but awaits Gate B approval. The table has no service-category field, so text-generation eligibility stays unverified wherever evidence is insufficient.
+
+### Round-1 calibration (approved; read-only; thresholds unchanged)
+
+- **Source:** the existing offered-demand account-minute derivative (SHA-256 `ab2661e7…`; one chute, round 1, 103,445,671 offered invocation rows, 64,007 accounts, no invalid IDs). Script `scripts/calibrate_round1_screen.py`; report `outputs/step_6_round1_calibration/round1_screen_calibration.json` (SHA-256 `c19e7938…`, Git-excluded).
+
+| Half | Offered rows | Accounts | Largest share | Top-10 share | HHI | Effective accounts | Daily active accounts (median; min–max) | Hourly median / max | Busiest-24-h share | Status |
+|---|---:|---:|---:|---:|---:|---:|---|---|---:|---|
+| `[01-29, 02-05)` | 43,637,365 | 48,650 | 10.11% | 14.71% | 0.01093 | 91.5 | 33,486; 29,655–36,472 | 9,711 / 11,832 | 16.5% | primary |
+| `[02-05, 02-12)` | 59,808,306 | 58,029 | 8.22% | 12.87% | 0.00786 | 127.3 | 40,102; 36,595–42,019 | 11,677.5 / 13,801 | 16.7% | primary |
+
+- Both halves have valid-account rows on all seven days and no zero-activity hours, and both pass every primary criterion by wide margins. The screen therefore admits a workload resembling the original motivating one. This is a single-workload check, not a test of discrimination, and it says nothing about token or GPU-work diversity. Invalid accounts cannot be represented in the derivative; the source validation found zero.
+
+### Tests
+
+44 new synthetic Gate A tests:
+- 26 for the rules, including the regression on local round-2 metadata;
+- 18 for the transport and runner, using synthetic Parquet shards with real footers behind a fake redirecting server. They cover budget and request limits, streaming caps, full-file, bad-range and bad-redirect rejection, oversized footers, missing shards, sequential stopping, resumption, locks and plan identity.
+
+5 hand-checkable calibration-metric tests. Full suite: 146 passed.
+
+### Locked plan and execution command
+
+- Plan: `plans/step_6_gate_a_rounds34_plan.json`, SHA-256 `9d00f39fb17bc280b3f6b613a90e8f6db5b4a66fdd315f6cd570464dd3e2b73b`. It fixes the revision, shards 13–44, the stop rule, limits, expected schema, anchor hashes, window rule and code fingerprints.
+- Run directory (Git-excluded): `outputs/step_6_gate_a_rounds34/`.
+- Command: `.venv/bin/python scripts/run_gate_a_round_discovery.py run --plan-sha256 9d00f39fb17bc280b3f6b613a90e8f6db5b4a66fdd315f6cd570464dd3e2b73b --confirm-approved-metadata-access`, then `analyze --plan-sha256 …`.

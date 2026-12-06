@@ -1,0 +1,138 @@
+{
+  "anchor": {
+    "anchor_anomalies": [],
+    "inspected_shards": [
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "last_row_group": "s12:rg135",
+    "last_row_group_round": [
+      2,
+      2
+    ],
+    "last_row_group_started_at_max": "1970-05-06 03:15:11.035681",
+    "manifests": [
+      {
+        "path": "outputs/step_4_gate_a_footer_metadata.json",
+        "sha256": "45cc8ece196d7d8e1ae5286d2308fa011c39721e39d023ad15cc07232865aff0"
+      },
+      {
+        "path": "outputs/step_4_gate_a2_footer_metadata.json",
+        "sha256": "b7b7b9e01bb423987a3f3a523eaea7c9d9265ba51ba1106cf7c976f309b37bbc"
+      },
+      {
+        "path": "outputs/step_4_gate_a3_footer_metadata.json",
+        "sha256": "7ad5a6337dc874f89ca34be5bfe638aca6215fa152183f40e617859e4a6b16a0"
+      }
+    ]
+  },
+  "code_fingerprints": {
+    "scripts/inspect_trace_footers.py": "115e878c491f5f21f263df18f7456f7d9b146e1eb70959ca4b97355e294124e7",
+    "scripts/run_gate_a_round_discovery.py": "09655dfea03df033991fb336f8eb54e7211637ff8d114fa919adc08d9c1ef10a",
+    "src/dataset_catalog.py": "5e9f38224c51adc0217cd3f2ef023c7574964d37438ca42f4ba0d33b0a36e00c",
+    "src/gate_a_inspection.py": "7ba2a263c0c8ddfd91f10ac02ee7d57a1d1a2d944a676f1fd442a953587090c6",
+    "src/round_discovery.py": "aad46119e44c5d5d8c4f656ce20540176a034e61cd1557087706a030e262da05"
+  },
+  "dataset_repository": "harvardMadsys/chutes_metadata",
+  "dataset_revision": "85722e694bf7bb8a5a5ccdf70424fa5998372467",
+  "expected_schema": "invocation_id: int64\nfunction_name: string\nchute_id: string\nuser_id: string\nrehash_round: int32\ninstance_id: string\nstarted_at: timestamp[us]\ncompleted_at: timestamp[us]\nit: float\not: float\nct: float\nttft: float",
+  "expected_transfer": {
+    "application_requests_if_all_shards": 65,
+    "label": "ESTIMATE from previously observed footer sizes (not a guarantee)",
+    "observed_footer_bytes_max": 223765,
+    "observed_footer_bytes_min": 222569,
+    "parquet_body_bytes_if_all_shards": 7160736,
+    "paths_info_body_bytes_estimate": 10560,
+    "redirect_hops_if_all_shards": 64,
+    "total_body_bytes_if_all_shards": 7171296
+  },
+  "gate": "Step 6 Gate A: footer-only rehash-round 3/4 boundary discovery",
+  "inspection_order": "ascending; one shard at a time; stop rule evaluated after each shard",
+  "limits": {
+    "allowed_redirect_hosts": [
+      "us.aws.cdn.hf.co"
+    ],
+    "allowed_request_hosts": [
+      "huggingface.co"
+    ],
+    "automatic_retries": 0,
+    "footer_cap_bytes": 1048576,
+    "footer_review_bytes": 262144,
+    "http_timeout_seconds": 60,
+    "max_application_requests": 65,
+    "max_cumulative_response_body_bytes": 8000000,
+    "max_redirect_hops_per_request": 1,
+    "max_redirect_hops_total": 64,
+    "paths_info_max_body_bytes": 65536
+  },
+  "paths_info_url": "https://huggingface.co/api/datasets/harvardMadsys/chutes_metadata/paths-info/85722e694bf7bb8a5a5ccdf70424fa5998372467",
+  "plan_version": 1,
+  "resolve_url_template": "https://huggingface.co/datasets/harvardMadsys/chutes_metadata/resolve/85722e694bf7bb8a5a5ccdf70424fa5998372467/{path}",
+  "run_directory": "outputs/step_6_gate_a_rounds34",
+  "shards_planned": [
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44
+  ],
+  "stop_rule": {
+    "anomalies": "stop on any metadata anomaly (missing statistics, null rounds, overlap, unordered minima, round decrease or skip, schema change), network anomaly or budget stop",
+    "dataset_end": "stop after shard 44",
+    "not_a_stop": "a mixed row group with minimum <= 4 and a higher maximum",
+    "round_end_established": "stop after the shard containing the first row group whose rehash_round minimum exceeds 4"
+  },
+  "target_rounds": [
+    3,
+    4
+  ],
+  "window_rule": {
+    "baseline_days": 28,
+    "complete_day": "a day [D, D+1) qualifies only inside a run of consecutive pure-round row groups (min = max = round, zero round nulls) whose first inclusive minimum <= D and last inclusive maximum >= D+1",
+    "gap_review_seconds": 3600.0,
+    "ranking_fields": [
+      "user_id",
+      "chute_id",
+      "rehash_round",
+      "started_at"
+    ],
+    "window_days": 7,
+    "window_minutes": 10080
+  }
+}
