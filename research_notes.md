@@ -2229,3 +2229,142 @@ W3 is structurally identical to W2, so it is omitted. Stop and report after each
 4. The historical context limit and `max_model_len` for the chute, and whether `it` is measured before or after truncation (Step 2).
 5. The reliability of extreme `ot` values.
 6. Within-day zero-request runs.
+
+## Step 5 B3b: empirical performance pilot (December 6, 2026; approved; research runs pending approval)
+
+### Scope and seeds
+
+- **Approved pilot seed convention:** pilot master seed = research master seed + 1,000,000.
+
+  | Window | Research seed | Pilot seed |
+  |---|---|---|
+  | W1 | 5201 | 1005201 |
+  | W2 | 5202 | 1005202 |
+  | W3 | 5203 | 1005203 |
+  | Full 42 days | 5242 | 1005242 |
+
+- Pilot draws are never research draws. They are not part of any research estimate. Because the seeds differ, the run identities differ, and the runner refuses to combine them.
+- **Executed:** exactly the three authorized stages, run sequentially: W2, W1 and full_42d, two draws each, each with its complete approved experiment configuration. W3 was not run.
+- **Inputs:** only the validated local B2 derivatives (plus, for validation only, the B2 minute grids and diagnostics). No remote access, no request-level source access, no filtering rerun, and no research-run directory.
+- **Purpose:** implementation validation and resource measurement only. Pilot real-versus-shifted values, including the transition-day contribution statistics, were not inspected, reported or used for any choice.
+- **Code:** commit `ce3039f`, unchanged, with a clean working tree. Engine fingerprint `7fd8bbb4…`; round-1 fingerprint `da7e62d5…b9e8`.
+
+### Preflight before each stage (all passed)
+
+- **Round 1:** derivative SHA-256 `5fe7a634…6e91`; the round-1 run verified 200 of 200 draws; fingerprint unchanged.
+- **B2:** `B2_COMPLETE.json` `2f02e328…42ec`; `status --verify` passed for all blocks before the pilot. Each run identity re-verified every source checksum against the B2 block manifests.
+- **Design:** the window, pilot seed, experiments, streams and partition were confirmed with `describe`.
+- **Machine gate:** AC power on; pressure level 2 (the baseline); 3.20, 3.42 and 3.38 GB available; swap 6.7–7.1 of 8.2 GB used; about 209 GB free; no duplicate or incompatible job.
+- **Initial blocker:** the first gate check failed because the machine was on battery. No stage was launched until AC power was connected.
+- **Settings:** the launcher's approved configuration: DuckDB 2 GB, 1 thread, 30 GB temp; 27 GB projected-temp threshold; RSS review 4 GiB and hard stop 6 GiB; critical-pressure stop; preflight before each draw; 1,800 s per-draw watchdog.
+- **Launch:** detached with `nohup`, tracked by PID. An external sampler (`outputs/step_5_round2_b3_pilot/tools/sample_process.py`, Git-excluded) recorded RSS, pressure, available memory, swap and temp every 2 s.
+
+### Executed configuration and measurements
+
+| | W2 | W1 | full_42d |
+|---|---|---|---|
+| Experiments | whole_day, top10_fixed, random_minute, within_week, whole_day_cap163840 | the W2 set plus regime_whole_day | whole_day, within_week (6 weeks), regime_whole_day, dominant_fixed_whole_day, dominant_fixed_regime_whole_day, whole_day_cap163840, regime_whole_day_cap163840 |
+| Rows: primary / sensitivity / offered | 11,748,024 / 11,750,380 / 12,018,903 | 66,593,084 / 66,601,697 / 70,726,092 | 90,577,882 / 90,591,206 / 95,237,404 |
+| Accounts: primary / sensitivity-only / offered-only | 11,464 / 0 / 6 | 129,828 / 6 / 284 | 132,880 / 6 / 282 |
+| Draws completed; groups per draw; vector rows per draw | 2; 7; 120,960 | 2; 8; 141,120 | 2; 13; 483,840 |
+| Preparation (identity build, including checksums and real vectors) | 2.0 s | 15.9 s | 27.5 s |
+| Compute per draw | 2.43, 2.43 s | 15.78, 15.64 s | 25.01, 24.86 s |
+| Checkpoint write and validation per draw | 0.12, 0.08 s | 0.20, 0.16 s | 0.59, 0.57 s |
+| Total process wall time (launch to exit) | ≈8 s | ≈49 s | ≈83 s |
+| Peak RSS, `ru_maxrss` | 0.73 GB | 2.13 GB | 2.10 GB |
+| Sampled RSS, in-process / external peak | 0.73 / 0.72 GB | 1.30 / 1.94 GB | 1.25 / 2.10 GB |
+| Memory-pressure level (sampled) | 2 throughout | 2 throughout | 2 throughout |
+| Minimum available memory (sampled) | 2.79 GiB | 2.47 GiB | 2.47 GiB |
+| Temp peak, in-draw / external, whole process | 0 / 0 | 0 / 0.54 GB | 0 / 1.21 GB |
+| Persistent output (run directory) | 4.5 MB (vectors 1.83 MB per draw) | 5.9 MB (2.28 MB per draw) | 17.4 MB (6.78 MB per draw; real vectors 4.2 MB) |
+| Stops, failures, interruptions, quarantines | none | none | none |
+
+- The lifetime RSS peak occurs during the identity build (distinct-account ordering and real vectors), not during draws.
+- The non-zero temp occurred only during that same build. The engine's fixed projection (0.27 GB) underestimates it but stays far below the 27 GB threshold.
+- Available memory briefly fell to 2.47 GiB, below the 2.5 GiB pre-draw gate, during the W1 and full_42d runs. The gate is checked only before each draw, so nothing stopped.
+
+### Empirical validation
+
+Two layers ran on each window:
+1. the runner's own read-back validation, before each completion marker;
+2. an independent validator, `outputs/step_5_round2_b3_pilot/tools/validate_pilot.py` (Git-excluded pilot tooling), writing `pilot_validation.json` in each run directory.
+
+Every check passed: W2 27, W1 29, full_42d 33. The validator took 2.2, 6.8 and 10.8 s, with peak RSS of 0.28–0.86 GB.
+
+**Basis of each check:**
+- **Runner and identity verification:**
+  - window, pilot seed, experiment list and partition minutes;
+  - source checksums equal the B2 manifests;
+  - `status --verify` (every file checksum, recomputed statistics, run-completion manifest);
+  - the account order recomputed from the derivatives equals the identity digest;
+  - complete experiment-draw-period coverage.
+- **Saved vectors versus B2's minute grids and window totals** (computed by different B2 code from the same data):
+  - the real primary, sensitivity, offered and missing vectors equal the B2 minute grid minute for minute, so input, output, request and offered alignment is exact;
+  - zero-demand minutes match B2: W2 8 primary, 7 offered; W1 8 primary, 8 offered; full_42d 129 primary, 125 offered;
+  - complete minute grids;
+  - global included, offered and missing totals equal B2 for every full vector;
+  - weekly totals equal B2 for every within-week block;
+  - for regime experiments, the transition day equals B2's grid exactly, and pre- and post-interval totals equal B2.
+- **Independent statistics:** totals, p99 (x_(⌈0.99n⌉)) and maxima recomputed with numpy for every group equal the stored statistics.
+- **Saved vector differences versus an independent numpy implementation of each transformation,** applied only to the account rows that should explain each difference, using the same offsets:
+  - **Offered and filtered share offsets** (every primary experiment, both draws): offered − missing − included equals the rotation of the rows whose valid-token requests exceed the 131,072 cap. These are 20, 266 and 295 accounts, and their 12,545, 30,296 and 75,044 requests equal B2's above-cap counts.
+  - **Primary and 163,840 matching:** the cap experiment minus the primary experiment equals the rotated difference rows (18, 154 and 176 accounts), for whole-day and, in full_42d, for regime-preserving.
+  - **Fixed-account behavior:** top-10-fixed (W1, W2) and both dominant-fixed experiments (full_42d) behave as specified. The base minus the fixed experiment equals the fixed accounts' rotated-minus-real rows, for all five columns. The dominant account contributes 60,324 primary and 60,332 offered rows.
+- **Established by the algorithm and synthetic tests, not by aggregates:**
+  - per-account conservation for every account;
+  - per-account non-crossing of regime and week boundaries.
+  Aggregate vectors give only necessary conditions: exact totals per period and interval, and the exact fixed day. They establish these properties directly only for the subset accounts checked above.
+- **Scope of the pilot:** the pilot used different seeds from the research runs, so its draws cannot be compared with research draws. Reproducibility of draw content was established in synthetic tests: byte-identical resumed runs.
+
+### Refined full-experiment estimates (measured pilot rates)
+
+**Per draw, including checkpoint overhead:**
+
+| Window | Seconds per draw | Basis |
+|---|---|---|
+| W2 | 2.55 | measured |
+| W3 | ≈2.7 | W2 rate × 1.04 row ratio; W3 not piloted |
+| W1 | 15.9 | measured |
+| full_42d | 25.5 | measured |
+| All four windows | 46.6 | sum |
+
+**Fixed overheads:**
+- Each session rebuilds the identity: about 2–28 s. Batches of 25 mean 4 sessions per 100 draws.
+- Finalization re-validates every draw: about 0.1–0.6 s each.
+
+**Projected totals by draw count:**
+
+| Draws per window | Compute | Persistent output |
+|---|---|---|
+| 100 | ≈78 min (≈82 min with overheads) | ≈1.3 GB (W2 0.18, W3 ≈0.19, W1 0.23, full 0.68 GB) |
+| 125 | ≈97 min | ≈1.6 GB |
+| 150 | ≈117 min | ≈1.9 GB |
+| 200 | ≈156 min | ≈2.6 GB |
+
+**Memory and temp:**
+- Expected peak RSS is about 2.1 GB, set during identity builds. Draws stayed at 0.7–1.3 GB in-process. The 4 GiB review threshold is not expected to be reached.
+- Temp is about 1.2 GB at most, during identity builds, and zero during draws.
+
+**Uncertainty in extrapolating from two draws:**
+- Per-draw times varied by under 1% because each draw repeats the same deterministic scans.
+- Not observed in a 2-draw pilot:
+  - effects of longer runs: thermal throttling, page-cache churn and competing user activity, with swap already about 86% used;
+  - RSS growth over 25 or more consecutive draws;
+  - the chance that available memory is below the 2.5 GiB pre-draw gate at some draw boundary. That would be a resumable `stopped_preflight`, not a failure.
+- A 1.5–2× slowdown allowance gives about 2–2.6 h for 100 draws per window.
+
+### Recommended research execution
+
+- The sequence W2, W3, W1, then full_42d remains appropriate: smallest first, one process at a time, detached, with the external sampler.
+- Run in batches of 25 draws (`--max-new-draws 25`) to a target of 100, with a convergence report at 25, 50, 75 and 100 under the unchanged prospective criterion and predeclared outcomes. If the criterion is not met, stop and request approval of the recommended draw count.
+- Intermediate batches are execution and reporting checkpoints only. They are not occasions to select or change methods, seeds, windows, rules or reporting based on observed effects.
+- Recommended housekeeping:
+  - free memory (close heavy applications) and keep AC power connected before each run;
+  - commit the pilot validator (currently Git-excluded tooling) as reusable code, and run it on every research window. This needs approval.
+
+### Remaining risks
+
+- Low memory headroom and high swap on this 16 GB machine.
+- The projected-temp coefficient does not model identity-stage temp, which was observed at up to 1.2 GB.
+- Aggregate-level checks cannot independently establish per-account properties for all accounts.
+- All interpretation constraints from B3a still apply.
