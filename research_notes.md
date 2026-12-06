@@ -1185,3 +1185,152 @@ This is a single process, reusing the Step 3b runner patterns: `fcntl` lock, ato
 - **B3:** randomization, requiring code generalization, approval of seeds 5201–5203 and 5242, and the prospective convergence criterion.
 
 Both remain pending approval. The minimal robustness design from Step 4c is unchanged.
+
+## Step 5 B1a: real-data acquisition and validation of block b1 (December 6, 2026; approved)
+
+### Scope and approvals
+
+- Approved: block **b1** only, `[1970-03-21 00:00, 1970-03-28 00:00)`.
+  - Scope: `rehash_round = 2`, chute `154ad01c-a431-5744-83c8-651215124360`, the 12-field schema and pinned revision `85722e694bf7bb8a5a5ccdf70424fa5998372467`.
+  - Source data: the locked plan's 147 row groups (shard 7 RG 18–135, shard 8 RG 0–28), 2,261,962,173 exact projected bytes.
+- The B0 resource limits were approved unchanged. The 15.04 GB cumulative ceiling authorizes no further block.
+- Not acquired: b2–b6 and the baseline `[02-21, 03-21)`. No token filtering, aggregation, randomization or other later-stage work was done.
+
+### Preflight (December 6, 01:49 PST)
+
+| Check | Result |
+|---|---|
+| Working tree | Clean at `f22f20e` |
+| Test suite | 56 passed |
+| Plan SHA-256 | `1db5e880…a3eb` |
+| Extractor fingerprint | `2f9876a6…a03f` |
+| Power | AC power (battery 86%, charging) |
+| Free disk | About 213 GB (block preflight later recorded 213,141,114,880 B against a required 41,680,312,500 B) |
+| Memory | 16 GiB physical; `memory_pressure` 41% free. psutil showed 3.31 GiB available and 9.33 GB of swap in use, so headroom was adequate for the expected ≤ 2.6 GB but not generous |
+| Competing traffic | System-wide receive rate over 15 s: 1.7 KB/s |
+| Duplicate process | No extractor process and no existing run directory |
+
+### Execution
+
+- **Launch:** detached exactly as documented: `nohup … run --run-dir outputs/step_5_round2_extract/round2_42day_20261206 --approved-blocks b1 --confirm-approved-acquisition > outputs/step_5_round2_extract/launch_b1.log 2>&1 &` (pid 34109).
+- **Monitoring:** only `run_status.json`, the process table and `events.jsonl` were read.
+- **Timeline:**
+  - start 01:50:03;
+  - source identity verified for both shards: 118 + 29 planned row groups matched footer row counts and exact compressed sizes;
+  - `COPY` from 01:50:11, taking 162.8 s;
+  - validation from 01:52:53;
+  - completion 01:53:10.
+- **Result:** final state `approved_blocks_completed`. The process exited by itself with no failures, quarantine entries, temporary leftovers, interruptions or limit breaches.
+- **Verification:** `status --verify` reports b1 `verified`.
+
+### HTTP transfer (logged extractor HTTP versus machine-wide counter)
+
+- **Logged extractor HTTP** (sum of GET `Content-Length` values in DuckDB's HTTP log): **2,267,490,700 B**.
+  - That is **1.00244×** the exact projection, +5,528,527 B. The excess plausibly comes from footer reads and Parquet page or offset-index bytes outside column-chunk totals; that attribution is an inference, not a measurement.
+  - It is well below the review threshold (2,895,311,582) and the hard threshold (3,392,943,260).
+- **Requests:** 1,240 in total.
+  - 4 `HEAD` 200 (two per shard: footer verification and `COPY`); 1,236 range `GET` 206.
+  - Zero non-range `GET`s, zero failed statuses, zero repeated ranges or retries.
+  - Range sizes were 8 KiB–2 MiB; 977 requests went to shard 7 and 263 to shard 8.
+- **Machine-wide received bytes** (psutil, all interfaces and processes): 2,398,681,088 B during the block. That is 1.058× the logged figure and below the 3,887,574,933 B in-flight threshold. The difference includes TLS/TCP/HTTP overhead and any other traffic, so it is an upper bound, not extractor transfer.
+- **Sampling limits:**
+  - RSS, temp and network are sampled once per second, so spikes between samples can be missed.
+  - An interrupt takes effect only when DuckDB next checks for it, after in-flight ranges (up to 2 MiB each) complete. A limit breach could therefore overshoot by roughly one sampling interval of transfer: about 14 MB at b1's observed 13.9 MB/s.
+  - The logged HTTP total is known only after the block completes.
+
+### Resources
+
+| Measure | Value |
+|---|---|
+| Wall time | 186.2 s block total (162.8 s `COPY`, about 20 s validation) |
+| Peak memory, measured | Kernel lifetime peak (`ru_maxrss`) 1,993,244,672 B |
+| Peak memory, sampled | Process RSS 1,991,819,264 B; below the 4 GiB review limit |
+| Temporary disk | Peak sampled DuckDB temp 0 B (no spill during `COPY` or validation) |
+| Free disk after | About 212 GB |
+
+### Artifact provenance (Git-excluded)
+
+- `outputs/step_5_round2_extract/round2_42day_20261206/blocks/b1/source.parquet`: 1,137,814,911 B (16.47 B per row), 560 Parquet row groups, SHA-256 `187095a5478ecc7fcc6ec7e82edd183b6305ca77d0ca57fc1bacd0af058cc5a1`.
+- Alongside it: `manifest.json`, `http_log.json` (all 1,240 entries), `profile.json` and `COMPLETE.json`, plus `run_identity.json`, `events.jsonl` and `run_status.json` in the run directory.
+- This block is immutable and will be reused unchanged in the 42-day dataset.
+
+### Validation (all approved requirements passed)
+
+- **Schema:** exactly the 12 fields and types.
+- **Scope:** zero wrong-chute, wrong-round, out-of-interval or null-timestamp rows. Minimum `started_at` `1970-03-21 00:00:00.002374`; maximum `1970-03-27 23:59:59.999463`.
+- **Requests and duplicates:** **69,067,207** requests and 69,067,207 distinct `invocation_id`s; no null IDs; no duplicates. There were no earlier blocks to check against. The ID range is 20,477,508,274–30,106,008,047.
+- **Accounts:** **124,356** distinct valid accounts; zero invalid account rows.
+- **Coverage:** all 7 normalized days fully covered; no zero-request day. Per-day counts sum exactly to block totals, including the token sums.
+- **Token profiles:** null, non-finite, negative, non-integer and valid counts partition the rows exactly for `it`, `ot` and `ct`.
+- **Preservation:** no filtering was applied, so all missing and over-cap records are kept.
+
+| Normalized day | Requests (offered) | Distinct valid accounts | Valid `it` sum | Valid `ot` sum |
+|---|---|---|---|---|
+| 03-21 | 10,686,229 | 86,075 | 87,528,701,583 | 2,927,446,930 |
+| 03-22 | 12,238,091 | 90,807 | 82,142,986,779 | 2,783,804,131 |
+| 03-23 | 12,876,390 | 94,009 | 79,831,141,352 | 2,581,914,907 |
+| 03-24 | 9,487,733 | 94,425 | 77,941,876,524 | 2,525,888,361 |
+| 03-25 | 7,833,915 | 78,863 | 70,926,963,608 | 2,394,467,291 |
+| 03-26 | 7,999,392 | 76,875 | 75,141,105,580 | 2,462,358,679 |
+| 03-27 | 7,945,457 | 75,501 | 72,705,031,531 | 2,445,090,053 |
+| **b1** | **69,067,207** | **124,356** | **546,217,806,957** | **18,120,970,352** |
+
+### Preliminary data-quality comparison with round 1 (descriptive; round-1 values from existing documentation only)
+
+| Quantity | Round-1 W1 (14 days, documented) | Round-2 b1 (7 days) |
+|---|---|---|
+| Offered requests | 103,445,671 (7.39M/day) | 69,067,207 (9.87M/day; range 7.83–12.88M) |
+| Distinct valid accounts | 64,007 | 124,356 (separate identity space; not comparable account-by-account) |
+| Invalid accounts | 0 | 0 |
+| `it` and `ot` both null | 4,618,643 (4.465%) | 11,675,916 (16.905%) |
+| Only one of `it`/`ot` null | 0 | 0 |
+| Non-finite, negative or non-integer `it`/`ot` | 0 | 0 |
+| Valid zero `it` / `ot` | 2 / 227 | 0 / 0 |
+| Valid `it` above 128,000 / 131,072 / 163,840 / 256,000 | 74,415 / 66,123 / 52,965 / 7,060 | 18,592 / 17,916 / 487 / 209 |
+| Share of valid above 131,072 / above 163,840 | 0.0669% / 0.0536% | 0.0312% / 0.00085% |
+| Maximum valid `it` | 27,790,548 | 4,967,930 (32 requests above 1M; none above 10M) |
+| Maximum valid `ot` | 36,953 | 192,921 (20 above 131,072) |
+| Mean valid `it` / `ot` (no cap) | 7,541 / 410 | 9,517 / 316 |
+| `ct` (cached tokens) | null in 100% | **null in 100% (69,067,207); no cached-token measurement available** |
+| `completed_at` null | not documented at population level | 4,951,069 (7.17%), all among missing-token rows |
+| `ttft` null | not documented at population level | 20,338,596 (29.45%): all 11,675,916 missing-token rows plus 8,662,680 recorded-token rows |
+
+- **b1-only exact order statistics** of valid `it` (`quantile_disc`): p50 6,683; p90 16,180; p99 57,570; p99.9 113,378; p99.99 147,134.
+  - Valid `ot`: p50 299; p90 500; p99 921; p99.9 1,750.
+  - The five largest inputs (about 4.97M tokens each) all have `ot = 1` and TTFT 27–46 s.
+  - No round-1 population percentile is documented as an exact order statistic, so these are not compared.
+- **Function names:** `chat_stream` 59.59M, `chat` 9.22M, `completion_stream` 246,471, `completion` 10,425 and `get_models` 468.
+- **Observed differences (not explained):**
+  - joint token missingness is about 3.8× higher;
+  - the share above the primary cap is lower, and the 131,072–163,840 band holds 17,429 of the 17,916 requests above 131,072, whereas in round 1 most such requests (52,965 of 66,123) were above 163,840;
+  - the maximum input is lower and the maximum output higher;
+  - offered requests per day fall from 12.88M (03-23) to about 7.9M (03-25 to 03-27), alongside fewer daily active accounts.
+- These statistics alone do not establish changes in serving configuration, rate limiting, GPU utilization or context enforcement, and none is inferred.
+- Cached tokens remain unavailable in round 2 b1, as in round 1, so any later cache analysis cannot rely on `ct` here either.
+- No token-treatment assumption is changed.
+- The selected-model share of all-chute rows in b1's row groups is 46.9% (69.07M of 147.22M). It falls within the planned 35–70% scenario range, but should not be assumed constant across later blocks.
+
+### Refined estimates for b2–b6 (not acquired)
+
+| Quantity | Basis | b2–b6 total |
+|---|---|---|
+| Exact projected compressed bytes | Locked plan (metadata) | 8,878,031,405 |
+| Logged HTTP, central | b1 ratio 1.0024 + footers | ≈ 8.90 GB |
+| Logged HTTP, conservative | 1.28× | 11.36 GB |
+| Cumulative logged, all six blocks | b1 measured + b2–b6 central / conservative | ≈ 11.17 GB / 13.63 GB; below the 15.04 GB ceiling either way |
+| Selected requests | All-chute rows 585.86M × share 30–70% (b1: 46.9%) | 176–410M (central ≈ 275M) |
+| Local source | 16.47 B/row (b1) | 2.9–6.8 GB (central ≈ 4.5 GB) |
+| Per-block wall time | b1: 13.9 MB/s logged; ~23 s validation per 69M rows | ≈ 2.5–4 min each; ≈ 15–20 min total if network performance holds |
+| Temp / RSS | b1: 0 B temp; 1.99 GB peak | Expected ≤ 2.6 GB RSS with little or no spill; the 27 GB projected-temp trigger stays conservative (it was derived from the round-1 aggregation rebuild, not this lighter validation) |
+
+**Feasibility.** Under the unchanged safeguards, acquiring b2–b6 appears feasible:
+- every per-block review threshold sits ≥ 27% above the b1-observed ratio;
+- free disk is about 212 GB;
+- memory headroom is adequate.
+
+**Risks to watch:**
+- 9.3 GB of system swap was already in use before b1;
+- the in-flight counter is machine-wide;
+- selected-model share, token profile and coverage may differ in later weeks.
+
+A zero-request day, or any validation, transfer or resource stop, would still halt acquisition.
