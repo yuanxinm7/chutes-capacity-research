@@ -5460,3 +5460,33 @@ R1's 200-draw basis gives 90.53% (0.038) offered and 90.52% capped, for differen
 - The SemiAnalysis AI Cloud & TCO Model (https://semianalysis.com/ai-cloud-tco-model/) is recorded as one source of such inputs. It was supplied by the user and not retrieved or reviewed. It is not added to `related_work.md`, because it was not reviewed as literature.
 
 **Validity review.** No problem undermining an existing conclusion. Decision C is unchanged, and no new stage is proposed.
+
+## Final memo editorial review (December 6, 2026)
+
+Editorial revision only. The quantitative results through commit 5aed035 are frozen, and no calculation, draw, scan or source acquisition was made.
+
+**Structure.**
+- `research_memo.md` is now the concise, mentor-facing memo, *The Capacity Cost of Overlapping Inference Demand*. It has six sections and four exhibits.
+- The previous full memo is preserved as `research_memo_technical.md`, moved with `git mv`. That technical appendix has the interpretation corrections applied.
+
+**Counts reported** (from existing validated results):
+- Offered invocations: 368,642,621 (R1 103,445,671; R2 42-day 224,919,899; R3 26,297,193; R4 13,979,858).
+- Primary included recorded-token invocations: 340,263,645 (98,760,905 / 202,473,255 / 25,138,899 / 13,890,586).
+- Observation days: 84 = 14 + 42 + 14 + 14.
+
+**Wording corrections** (applied in both documents):
+- **Absolute estimates versus scenarios.** The absence of calibrated absolute GPU, dollar and MW estimates is now distinguished from the illustrative replica and rental-price scenarios. Outdated statements that these illustrations were "not computed" or "not assigned" are removed.
+- **Within-hour range.** All-weight, all-window: −1.8% to +1.2%. At the reference weight W = I + 10·O: −0.6% to +0.6%. Interpretation is restricted to the tested rotation; the memo does not claim sub-hourly alignment can generally be ignored.
+- **Nonstationarity.** The conclusion is restricted to the observed 42-day R2 period.
+- **Robustness exceptions.** Now stated: within-hour sign straddles; the R2 W1 / R4 near-tie swap; random-minute below whole-day at one R2 W3 weighting; sign changes across exceedance targets.
+- **Counterfactual descriptions.**
+  - Random-minute is now described as a whole-series circular rotation that preserves each account's workload distribution and circular structure.
+  - Within-day and within-hour are now described as one account-specific offset, repeated inside every day or every hour.
+  - These descriptions were checked against `src/temporal_scale_rotation.py` and `src/temporal_scale_validation.py`.
+- **Benchmark.** Described by its offered rate (10 req/s) and achieved rate (0.81 req/s), with no implication that requests were rejected.
+- **Utilization.** Explicitly not measured GPU utilization, not a formal upper bound, and not independent corroboration.
+- **Account-size gap.** It meets precision, with all draws negative, in four windows. R2 W3 fails precision, and R4's sign varies across draws. This replaces "resolved in five windows". The less concentrated large groups are no longer called "diversified".
+- **Rental-price equivalents.** Annualization at 8,760 h is stated not to establish year-long persistence. κ_own is described as an interchangeable, externally sourced parameter.
+- **Rounding.** The R2 W3 dollar range is shown as −$0.25M to −$1.6M, matching `dollars.csv` (previously rounded to −$0.2M).
+
+**Citations.** Contractual-source URLs are taken from the verified Step 10C fetches. Paper authors are not recorded in verified project records, so the paper is cited by institution and arXiv identifier.
