@@ -4606,3 +4606,138 @@ The capacity-formula ambiguity and the unimplemented exceedance sensitivities do
   - **Expected cost.** R1 is 1.69 GB / 103M rows, about 5–20 min; R3 0.41 GB; R4 0.23 GB. Peak RSS ≤ 2.5 GiB is expected, with little temp.
   - **R2 cost rule.** R2 (3.58 GB, 225M rows) is run only if the measured R1+R3+R4 throughput projects ≤ 30 min for R2 and peak RSS stayed ≤ 3 GiB. Otherwise it is not run.
 - **R4 pooling.** R4 is reported separately and never pooled with R1/R3.
+
+### 2.1 Measurement semantics (primary-source review, December 6, 2026)
+
+**Sources.**
+- Paper: arXiv 2608.13573 (HTML).
+- Dataset card: `harvardMadsys/chutes_metadata`.
+- Workload repo: `HarvardMadSys/chutes_workload` @ `dad9a64`.
+- `chutesai/chutes-api` history: `a434534` (2025-04-11), `974ab21` and `bd9e6b2` (both 2025-10-20), HEAD `3b5609f`.
+- Verified directly by me: the commit dates and messages; at `bd9e6b2`, the `started_at = CURRENT_TIMESTAMP - make_interval(secs => :duration)` insert, the TTFT computation `round(time.time() - started_at, 3)`, and the comment "this is a different started_at from global request started_at"; the paper's trace period "2025-04-11 to 2026-04-12".
+- The remaining code reading is a delegated review. It is reported as inference from code, not as documented semantics.
+
+| Field | Documented | Inferred from API code (historical deployment unverified) | Unresolved |
+|---|---|---|---|
+| `started_at` | "Start timestamp" / "Request start time"; normalized to elapsed time from the trace's first request | Before 2025-10-20 ("regime A"): DB time of the per-attempt insert, after auth and target selection, just before dispatch to the instance. From 2025-10-20 ("regime B"): write time minus the per-attempt duration. Not API receipt in either regime | Per-attempt vs parent invocation id; how retries appear; source table |
+| `completed_at` | "Completion timestamp" | DB time of the record update/write after the API finished relaying the response (streaming: after the last chunk is yielded; non-streaming: before the JSON response is sent). Not engine finish, not confirmed client delivery. Errors normally also set it (with an unreleased `error_message`). Null most plausibly means the update never ran (regime A) | Whether failed attempts are in the release |
+| `ttft` | "Time to first token in seconds" | Seconds, rounded to 1 ms, measured at the API on the first content chunk; streaming LLM paths only (null for non-streaming). Regime A: from just before the POST to the instance, so it includes network, instance queueing and prefill, and excludes API-side routing. Regime B: from API handler entry, so it also includes target selection, capacity waits and earlier failed attempts, and can exceed `completed_at − started_at` | Whether the authors corrected for the change |
+| `it`, `ot` | "Input/Output token count" | Engine-reported usage within plausibility bounds of API estimates, otherwise estimates (chunk counts, re-tokenization). Early streaming `it` = min(claimed, estimate) | Share estimated vs engine-reported |
+
+**Units and validity in the data.** TTFT and timestamp differences are both treated as seconds; this is documented for TTFT and consistent with every window. The data show:
+- Every primary-workload streaming row has a valid TTFT (100.000% in all six windows).
+- No non-streaming row has a TTFT, and no TTFT is zero, negative or non-finite.
+- No duration is negative, and no primary-workload row lacks `completed_at`.
+- TTFT exceeds duration in 225 (R1), 329 (R3), 22–149 (R2) rows, but in **18,465 (R4)** rows (0.15% of R4 streaming primary rows, with a median excess of 0.08 s). This R4 pattern matches the regime-B change of origin.
+
+**Window placement (inference, not established).** If normalized 1970-01-01 corresponds to the trace's first request (2025-04-11), the 2025-10-20 change falls at about normalized 1970-07-12. R1, R2 and R3 (ending 07-05) would then be in regime A and R4 in regime B. This rests on two unverified assumptions: the normalization origin, and that the deployed code matched the Git history. R4 latency is therefore not comparable with R1/R3 on measurement grounds alone, independent of hardware or configuration.
+
+**TPOT proxy interpretation.** In regime A, `(duration − ttft)/(ot − 1)` is an average per-token time after the first token, measured at the API. It includes generation, inter-chunk network delay and request finalization up to the DB update, but not client delivery. It cannot show individual stalls and is not inter-token latency. Token counts may be estimates. In R4 (if regime B), the numerator mixes origins: the TTFT origin is earlier, so the proxy is biased low, but not in a known way.
+
+### 2.2–2.4 Observed latency results (`outputs/step_10a_latency/analysis/`; one pass, 2–26 s per block, peak RSS 0.22 GiB, no temp; all conservation checks passed)
+
+**R2 included.** The measured cost for R1+R3+R4 (39 s in total) projected about 1 min for R2, inside the predeclared 30-minute rule. The same implementation was run on R2; no R2-specific diagnostics were added.
+
+**Measurement availability (offered population).**
+
+| Window | Offered | Streaming share | Missing-token rows | `completed_at` missing (all rows) | Missing-token rows without `completed_at` | Missing-token streaming rows with TTFT |
+|---|---:|---:|---:|---:|---:|---:|
+| R1 | 103,445,671 | 70.0% | 4.46% | 3.10% | 69.3% | 0 |
+| R3 | 26,297,193 | 90.6% | 4.38% | 2.48% | 56.6% | 0 |
+| R4 | 13,979,858 | 87.5% | 0.62% | 0 | 0 | 0 |
+| R2 W1 | 109,893,485 | 89.4% | 14.77% | 7.10% | 48.0% | 0 |
+| R2 W2 | 59,512,765 | 97.3% | 5.74% | 4.66% | 81.2% | 0 |
+| R2 W3 | 55,513,649 | 95.8% | 4.91% | 4.13% | 84.2% | 0 |
+
+- **Availability conditional on token availability.** Recorded-token streaming rows always have TTFT and duration. Missing-token rows never have TTFT, and often lack `completed_at`. Those that have it are mostly sub-second: R1 duration p50 0.52 s, p95 5.1 s; R2 W1 p50 0.81 s. They are failed-looking invocations that delivered no recorded first token. They are excluded from the generation-speed distributions but remain part of delivered service: in R1, 5.6% of offered streaming invocations (4.08M of 72.4M) delivered no recorded first token.
+- **Availability conditional on demand band.** The missing-token share is higher in the relatively low input-ranked band (R1 9.5%, R3 8.1%, R4 2.6%) than in the high band (2.6% / 3.9% / 0.3%). By construction, missing-token rows add no recorded input, so this is partly mechanical. TTFT availability among recorded-token streaming rows is 100% in every band.
+- **Excluded inputs above the cap** (R1 66,123 rows) have TTFTs, reported separately.
+
+**TTFT (s), streaming primary workload: p50 / p90 / p95 / p99.**
+
+| Prompt tokens | R1 | R3 | R4 (separate) | R2 W1 | R2 W2 | R2 W3 |
+|---|---|---|---|---|---|---|
+| all | 1.91 / 7.24 / 10.5 / 24.5 | 1.20 / 2.95 / 4.37 / 10.5 | 1.78 / 4.27 / 6.31 / 13.5 | 3.09 / 9.33 / 12.9 / 24.5 | 2.24 / 7.41 / 10.5 / 20.9 | 1.35 / 5.25 / 7.59 / 15.1 |
+| 0–1,023 | 0.58 / 2.00 / 3.72 / 10.5 | 0.69 / 1.48 / 2.14 / 4.47 | 1.12 / 2.34 / 3.24 / 5.25 | 0.74 / 3.80 / 5.25 / 12.6 | 0.71 / 2.63 / 3.63 / 6.46 | 0.71 / 1.91 / 3.02 / 5.01 |
+| 1,024–4,095 | 1.00 / 3.47 / 5.62 / 15.5 | 0.81 / 1.86 / 2.75 / 6.61 | 1.26 / 3.02 / 4.57 / 11.5 | 1.48 / 6.03 / 8.51 / 18.6 | 1.15 / 3.98 / 5.50 / 10.5 | 0.89 / 2.88 / 4.47 / 8.13 |
+| 4,096–16,383 | 2.34 / 6.17 / 8.32 / 17.8 | 1.26 / 2.51 / 3.55 / 8.71 | 1.78 / 3.63 / 5.37 / 12.6 | 3.39 / 8.32 / 11.2 / 20.9 | 2.57 / 6.46 / 8.51 / 14.8 | 1.45 / 4.90 / 6.76 / 12.0 |
+| 16,384–32,767 | 5.89 / 11.5 / 14.5 / 25.1 | 2.29 / 3.80 / 5.01 / 11.0 | 2.82 / 4.79 / 6.61 / 14.1 | 6.46 / 12.6 / 15.9 / 25.7 | 5.75 / 11.0 / 13.8 / 22.9 | 2.57 / 8.71 / 11.2 / 19.1 |
+| 32,768–65,535 | 11.8 / 24.0 / 28.8 / 42.7 | 3.98 / 6.46 / 7.94 / 14.8 | 4.57 / 7.08 / 8.71 / 16.6 | 11.5 / 20.9 / 24.5 / 35.5 | 10.5 / 19.1 / 23.4 / 35.5 | 4.79 / 15.1 / 19.1 / 30.2 |
+| 65,536–131,072 | 22.9 / 51.3 / 63.1 / 83.2 | 8.51 / 14.8 / 16.6 / 29.5 | 9.33 / 14.8 / 16.2 / 24.0 | 21.9 / 37.2 / 42.7 / 56.2 | 20.0 / 35.5 / 41.7 / 60.3 | 10.0 / 27.5 / 33.9 / 50.1 |
+
+Request counts: R1 68.2M (4–16k prompts are 61% of them), R3 22.7M, R4 12.2M. Every cell has n ≥ 1,000. Full tables are in `tables.md`.
+
+**TPOT proxy (ms/token), eligible streaming primary workload: p50 / p90 / p95 / p99.**
+- R1: 32 / 56 / 72 / 145 (n 66.4M)
+- R3: 20 / 36 / 50 / 110 (22.7M)
+- R4: 60 / 105 / 132 / 240 (12.2M; regime-B caveat)
+- R2 W1: 60 / 123 / 155 / 234
+- R2 W2: 25 / 58 / 78 / 155
+- R2 W3: 25 / 56 / 74 / 151
+
+Within each window, the proxy depends weakly on prompt length (R1 p50 32–35 ms across buckets). Its tail is wide for outputs of 2–63 tokens, where fixed finalization overhead dominates (R1 p95 316 ms).
+
+**Exclusions** (R1 / R3 / R4):
+- `ot ≤ 1`: 1,882,413 / 8,514 / 556;
+- `ttft > duration`: 225 / 329 / 18,465;
+- invalid TTFT: 5 / 0 / 1.
+
+Nothing was clipped.
+
+**Invocation duration, primary workload (p50 / p95, s).**
+
+| Window | Streaming | Non-streaming |
+|---|---|---|
+| R1 | 12.9 / 37.2 | 20.0 / 56.2 |
+| R3 | 8.1 / 21.9 | 8.7 / 26.9 |
+| R4 | 22.4 / 58.9 | 22.9 / 67.6 |
+
+Duration is dominated by output length; for R1 streaming, outputs of 256–1,023 tokens have p50 15.9 s. Tables by input and output bucket are in `tables.md`.
+
+**Demand bands.** The busiest 1% of minutes by real input tokens do **not** show worse latency:
+- R1 high / ordinary / low TTFT p95: 8.7 / 11.0 / 12.3 s;
+- R1 TPOT p50: 22 / 34 / 36 ms;
+- R3 TTFT p95: 5.3 / 4.3 / 4.2 s;
+- R4 TTFT p95: 6.9 / 6.2 / 6.8 s.
+
+The R4 relatively-low band has a much slower TPOT (p50 91 ms) and longer durations. Composition differs by band, since peaks are driven by particular accounts and request mixes. This is descriptive only. It shows neither that the service was uncongested in the busiest minutes nor that it was congested in quiet ones.
+
+**Length-standardized to R1's composition** (direct standardization; 0 reference weight dropped):
+
+| Window | TTFT p50 / p90 / p95 / p99 (s) | TPOT p50 / p90 / p95 / p99 (ms) | Duration p50 / p95 (s) |
+|---|---|---|---|
+| R1 | 1.91 / 7.24 / 10.5 / 24.5 | 32 / 56 / 72 / 145 | 12.9 / 37.2 |
+| R3 | 1.20 / 2.88 / 4.17 / 9.77 | 20 / 36 / 49 / 107 | 7.9 / 21.9 |
+| R4 | 1.70 / 3.98 / 5.89 / 12.9 | 60 / 105 / 135 / 240 | 21.4 / 57.5 |
+
+Length composition does not explain the R1–R3 difference: R3 is faster in every length cell. The same chute identifier does not establish identical hardware, replica count, engine, batching or caching. The difference cannot be attributed to traffic, and no causal claim is made. R4 has faster TTFT than R1 but about 2–3× slower TPOT than R3. It is under a different, likely regime-B, measurement and a different (TEE-labeled) chute. No TEE or encryption overhead is inferred.
+
+### 3. Prospective service-level objective (documented before any benchmark review)
+
+These are hypothetical objectives for modeled infrastructure, **not historical Chutes SLAs**. Three things are kept apart:
+1. **Observed delivered performance** (tables above): R1 is the slowest and R3 the fastest of the same-chute windows.
+2. **Observed performance in relatively low-demand minutes:** no better than in other minutes, so it is not an uncongested reference.
+3. **The prospective objective**, which follows.
+
+**Reference objective S0.** It applies per streaming primary-workload request; non-streaming requests are assumed to need the same prefill and generation speeds.
+- **TTFT ≤ 2.0 s + L_in / 8,000 s**, where L_in is the recorded input tokens. Deadlines: 2.1 s at 1k, 2.5 s at 4k, 4.0 s at 16k, 6.1 s at 32k, 10.2 s at 64k, 18.4 s at 131k.
+  - The 2 s intercept equals the MLPerf Inference DeepSeek-R1 Server TTFT bound (`deepseek-r1.Server.ttft_latency = 2000` ms at the 99th percentile, from `mlcommons/inference` `loadgen/mlperf.conf`, read December 6, 2026). MLPerf's Server percentile is 99; ours is 95, as set out below.
+  - The slope is informed by how R3's p50 and p95 TTFT grow with prompt length, roughly 6,000–11,000 prompt tokens/s per request.
+  - R3's observed p95 sits near this frontier for prompts ≥ 4k. R3 misses it for prompts under 4k (p95 2.1–2.8 s), and R1 misses it everywhere. The objective is therefore stricter than R1's delivered service and close to R3's.
+- **TPOT proxy ≤ 50 ms/token**, a per-request average after the first token: at least 20 tokens/s per stream, faster than reading speed. This is R3's observed p95. It is looser than the MLPerf DeepSeek-R1 Server bound (TPOT 80 ms at p99, which is stricter in percentile) and far looser than the MLPerf Interactive bound (15 ms).
+- **Attainment.** At least **95% of streaming primary requests meet both bounds jointly.** Joint means per request, not separate marginal percentiles.
+  - 95% rather than 99% because the trace shows heavy latency tails that include network, client and finalization effects, and failed-looking invocations a provisioning model cannot represent.
+  - 95% rather than 90% because tails are what capacity planning protects.
+  - 95% is a modeling convention, not an observed or industry-verified requirement.
+- **Prompt-length dependence is necessary.** Observed TTFT rises 10–40× from the shortest to the longest bucket in every window. A fixed 2 s deadline for 100k-token prompts would be infeasible without prompt-specific capacity.
+
+**Sensitivities.** There are only two.
+- **S− (strict):** TTFT ≤ 1.0 s + L_in / 16,000; TPOT ≤ 30 ms (≥ 33 tokens/s).
+- **S+ (relaxed):** TTFT ≤ 3.0 s + L_in / 4,000; TPOT ≤ 80 ms. The TPOT matches the MLPerf DeepSeek-R1 Server bound.
+
+The same objective applies to every hypothetical hardware configuration. Objectives are not revised after benchmark review.
+
+**Limitations.**
+- Observed traffic cannot be scored against S0 jointly from these histograms (TTFT and TPOT are histogrammed separately).
+- The TPOT proxy's semantics (API-side, including finalization) differ from benchmark TPOT (engine or client side). Any benchmark comparison must account for that.
+- Cache state is unknown, so `L_in` is recorded, not uncached, prefill.
