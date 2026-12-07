@@ -301,3 +301,16 @@ Documentation only; no methodology changed. "Approval" records only what earlier
 | Subgroup diagnostics | Daily CV (14 days incl. zeros, population sd), active-minute fraction, W-based concentration and Step 8 net covariance identity; medians and W-weighted means | Descriptive; do not separate steadiness, synchronization and concentration | Definition |
 | Account-size finding | Large accounts have smaller contrasts in all six windows (−1.1 to −41.4 pp), are steadier, but form 1.2–10 effective accounts; W2/W3 (and W1's large group) are concentration-dominated | Mechanical concentration confound not eliminated; R2 W3 large-group precision not met | Finding (descriptive) |
 | External validity | Chutes "large" ≠ enterprise/contract customer; no transfer of magnitude or direction to CoreWeave/Crusoe; contracts reallocate idle-capacity risk (S-1/A: 96% committed, 2–5 yr take-or-pay, on-demand for bursts; Crusoe: discounted reservations, excess billed on-demand) | Verified source statements only | Limitation |
+
+## Step 10D modeled utilization and ownership-cost parameter (December 6, 2026)
+
+| Item | Decision / finding | Basis / limitation | Type |
+|---|---|---|---|
+| Utilization definitions | Offered = mean(W_t)/Q; capped = mean(min(W_t, Q))/Q; W = I + 10·O; Q = strict 1% capacity of that workload's own vector; all minutes incl. zeros | User instruction (Step 10D) | Definition |
+| Utilization label | Modeled demand-side capacity utilization; not measured GPU utilization, not verified billable utilization | Minute aggregates only; no fleet or billing data | Limitation |
+| Capping | No carryover of demand above Q; no queueing or request failures simulated | Simplification | Modeling assumption |
+| Scale independence | Both ratios independent of S under the continuous linear workload model | Common rescaling of W and Q cancels (tested) | Modeling assumption |
+| Averaging order | Ratios computed per workload (real, each saved whole-day draw) before averaging; draws 0–99, R1 0–199 separately; Q reproduces Step 10B exactly | Saved vectors only; no new draws or scans | Methodology |
+| Level interpretation | Levels (72–91%) assume capacity set exactly at the minute-level 1% statistic with no latency headroom or sub-minute burstiness; achieved hardware utilization would be expected to be lower | Not observed | Limitation |
+| Dollar basis | Step 10C dollars are rental-price equivalents, not infrastructure-ownership TCO | Published rental price ± illustrative discount | Limitation |
+| Ownership cost | κ_own (annual ownership cost per 8×H200 replica) is an interchangeable parameter in ΔK = κ·ΔQ/(60S) or κ·ΔN; **not set, to be filled later**; no TCO research done. SemiAnalysis AI Cloud & TCO Model (https://semianalysis.com/ai-cloud-tco-model/) named as one source of such inputs, supplied by the user, not retrieved | User instruction | Open parameter |

@@ -2,7 +2,7 @@
 
 *Draft research memo, December 6, 2026. Prepared for review; not for distribution. All quantities are
 descriptive and conditional on the stated counterfactuals and modeling assumptions. Full provenance:
-`research_notes.md` (Steps 1–10B), `assumptions.md`, `related_work.md`.*
+`research_notes.md` (Steps 1–10D), `assumptions.md`, `related_work.md`.*
 
 ---
 
@@ -63,7 +63,13 @@ workload into GPUs (Decision C, §9).
    | R2 W2 | −$1.5M |
    | R2 W3 | −$0.7M |
 
-   Decision C is unchanged (§8).
+   These are **rental-price equivalents**, not infrastructure-ownership TCO. Decision C is unchanged (§8).
+9. **Modeled demand-side utilization is higher under randomization wherever capacity falls.** Rotation conserves total
+   workload, so the mean is identical across workloads. With each workload sized at its own 1% capacity, modeled
+   offered utilization is 72–83% for the real traffic. It is 16.8 pp lower than randomized in R1, 4.8–4.9 pp lower in
+   R2 W1 and R4, and 2.4 pp lower in R3. It is 2.2 pp higher in R2 W2 and 0.8 pp higher in R2 W3. Capped
+   utilization differs from offered by ≤ 0.12 pp. These are modeled demand-side ratios, not measured GPU or billable
+   utilization (§8).
 
 **What this memo does not claim**
 - A universal rush-overlap premium.
@@ -298,7 +304,9 @@ change sign between targets.
   randomized capacity.
 - S: the sustainable throughput, in workload units per second, of one replica of a *common hypothetical* serving
   configuration that meets the service objective. S must be measured for the same index and workload mix.
-- κ: an unspecified annual capacity cost per replica.
+- κ: an annual capacity cost per replica. κ is an interchangeable parameter. It can be an annual **rental price**
+  per replica (the illustrative scenario below uses this) or an annual **ownership cost** per replica, κ_own
+  (amortized capital plus operating cost). The equations are identical for either; only the interpretation changes.
 
 **Equations**
 - **Continuous replica-equivalent capacity:** R = Q / (60·S). Units: (units/min) / ((s/min)·(units/s per replica)) =
@@ -396,6 +404,60 @@ $399,315.84, the observed-versus-randomized modeled capacity contrast would corr
 **What these figures are not.** They are not floors, ceilings, expected costs, confidence intervals, engineering
 bounds, actual Chutes costs, achievable savings, historical fleets, or evidence of SLO attainment. No MW figure is
 computed.
+
+**Rental-price equivalents, not ownership TCO.** Every dollar figure above values replicas at a published rental
+price, with or without an illustrative discount. It is what renting the modeled capacity difference would cost at that
+price. It is **not** the total cost of owning the infrastructure:
+- An owner's cost combines amortized hardware capital, cost of capital, power, facility, networking and operations.
+  It can differ from a rental price in either direction.
+- The same conversion applies with an ownership input: ΔK_own = κ_own·ΔN, or κ_own·ΔQ/(60·S) on the continuous
+  basis, where ΔN is the integer replica difference in the tables above.
+- **κ_own (annual ownership cost per 8×H200 replica): not set; parameter to be filled in later.** No ownership-cost
+  number is used or implied here, and no TCO research was done.
+- One external source of this kind of input is the SemiAnalysis AI Cloud & TCO Model
+  (https://semianalysis.com/ai-cloud-tco-model/). It was supplied as a reference and not retrieved or reviewed for
+  this memo.
+
+### Modeled demand-side capacity utilization (Step 10D)
+
+**Definitions.** W = I + 10·O per minute. Each workload (real or one randomized draw) has its own strict 1% capacity Q,
+and every observation minute counts, including zeros.
+- **Offered utilization** = mean(W_t)/Q.
+- **Capped utilization** = mean(min(W_t, Q))/Q.
+
+**Labels and assumptions**
+- These are **modeled demand-side capacity utilization**. They are **not** measured GPU utilization and not
+  verified billable utilization.
+- The capped metric assumes demand above Q is not carried over to later minutes. It does not simulate queueing or
+  request failures.
+- Under the continuous linear workload model both ratios are independent of absolute throughput S.
+
+**Method.** Each metric is computed separately for the real workload and for every saved whole-day draw, and the
+per-draw ratios are then averaged. Only existing saved vectors are used; every Q reproduces the Step 10B value exactly.
+Primary basis is draws 0–99; R1's 200-draw result is identical to two decimals (offered −16.85 pp).
+
+| Window | Offered: real | Offered: mean randomized (MCSE) | Δ offered, real − randomized | Capped: real | Capped: mean randomized (MCSE) | Δ capped, real − randomized |
+|---|---:|---:|---:|---:|---:|---:|
+| R1 | 73.68% | 90.52% (0.06) | −16.84 pp | 73.67% | 90.51% (0.06) | −16.84 pp |
+| R2 W1 | 71.71% | 76.62% (0.05) | −4.91 pp | 71.70% | 76.61% (0.05) | −4.91 pp |
+| R2 W2 | 82.20% | 80.00% (0.09) | +2.20 pp | 82.19% | 79.99% (0.09) | +2.21 pp |
+| R2 W3 | 83.14% | 82.34% (0.16) | +0.80 pp‡ | 83.02% | 82.23% (0.16) | +0.79 pp‡ |
+| R3 | 79.78% | 82.14% (0.03) | −2.36 pp | 79.74% | 82.12% (0.03) | −2.37 pp |
+| R4 | 75.73% | 80.51% (0.03) | −4.79 pp | 75.71% | 80.49% (0.03) | −4.79 pp |
+
+‡ In R2 W3, 30 of 100 draws have lower offered utilization than the real workload, so the sign is not uniform
+across draws. In every other window all draws fall on the same side.
+
+**Reading**
+- **The difference comes entirely from Q.** Whole-day rotation conserves each account's total. Mean W is therefore
+  identical for the real workload and every draw (checked: zero deviation). Real offered utilization divided by
+  mean randomized offered utilization approximately equals 1 minus the §7 capacity reduction. It is not exact, because
+  the randomized mean is taken over 1/Q per draw.
+- **Capping changes almost nothing.** Fewer than 1% of minutes exceed Q, by small amounts. Offered and capped
+  utilization therefore differ by 0.01–0.12 pp.
+- **The levels are optimistic.** Capacity is sized exactly at the minute-level 1% statistic, with no latency headroom
+  and no sub-minute burstiness. Achieved hardware utilization in a real fleet would be expected to be lower. The
+  levels should be read only as a comparison between real and randomized workloads under the same model.
 
 ---
 
@@ -514,7 +576,10 @@ demand is aligned:
 - **Unconverged estimates.** R2 W3 and the 0.1% tail estimates are not fully converged.
 - **Unresolved.** An unresolved, correlated R2 W3 variance-check deviation remains.
 - **Account-size check.** It is descriptive, confounded by concentration, and does not identify contract customers.
-- **Dollar illustration.** It rests on hypothetical throughput and discounts and does not reverse Decision C.
+- **Dollar illustration.** It rests on hypothetical throughput and discounts and does not reverse Decision C. Its
+  figures are rental-price equivalents; ownership cost per replica (κ_own) is an unfilled parameter.
+- **Modeled utilization.** It is a demand-side ratio from minute aggregates, not measured GPU or billable utilization.
+  The capped metric ignores carryover, queueing and failures.
 - **Pending questions.** Questions to the dataset authors (timestamp and TTFT semantics, failed attempts, historical
   hardware) are recorded but were not sent.
 

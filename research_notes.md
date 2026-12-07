@@ -5418,3 +5418,45 @@ Zero-workload accounts are excluded from CV; none occurred among eligible accoun
 - **Why contracts matter.** Under such contracts the customer, not the provider, largely bears idle reserved capacity. Burst demand above the reservation is priced separately. A pooled pay-per-use API instead absorbs alignment-driven peak capacity itself. Identical workload-alignment patterns can therefore produce different economic exposure for the provider. No further contract research was done.
 
 **Validity review.** No problem undermining an existing conclusion was found. The replay reproduced every saved vector and statistic exactly, and no new stage is proposed.
+
+## Step 10D: modeled demand-side capacity utilization and the ownership-cost parameter (December 6, 2026)
+
+**Request.** For the six 14-day windows, W = I + 10·O and the strict 1% capacity Q, report:
+- offered utilization, mean(W_t)/Q;
+- capped utilization, mean(min(W_t, Q))/Q.
+
+Both use all observation minutes, zeros included. Each is computed per workload (real, and every saved whole-day draw) before the randomized results are averaged. Saved vectors only; no new draws or scans. Also clarify that the Step 10C dollars are rental-price equivalents, not ownership TCO, and leave the ownership cost as a labelled parameter.
+
+**Implementation.**
+- `src/joint_capacity.py::modeled_utilization`, with two tests in `tests/test_joint_capacity.py`. They cover zeros, capping, scale independence and a rotation invariance check.
+- `scripts/analyze_step_10d_utilization.py` produces `outputs/step_10d_utilization/` (Git-excluded): `per_workload.csv`, `summary.csv`, `utilization.md` and `manifest.json`.
+- The machine gate passed. Runtime was about 4.5 s, with 700 draw vector files sha256-verified against `COMPLETE.json`.
+- Every real and per-draw Q reproduced the Step 10B `real.parquet` / `per_draw.parquet` value exactly.
+- Mean W was identical between the real workload and every draw (maximum relative deviation 0), as whole-day rotation conserves totals.
+
+**Results** (whole-day, draws 0–99; MCSE in parentheses; differences are real − mean randomized):
+
+| Window | Offered real | Offered randomized | Δ offered (pp) | Capped real | Capped randomized | Δ capped (pp) | Draws with offered above real |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| R1 | 73.68% | 90.52% (0.055) | −16.84 | 73.67% | 90.51% (0.055) | −16.84 | 100% |
+| R2 W1 | 71.71% | 76.62% (0.049) | −4.91 | 71.70% | 76.61% (0.050) | −4.91 | 100% |
+| R2 W2 | 82.20% | 80.00% (0.094) | +2.20 | 82.19% | 79.99% (0.094) | +2.21 | 0% |
+| R2 W3 | 83.14% | 82.34% (0.157) | +0.80 | 83.02% | 82.23% (0.156) | +0.79 | 30% |
+| R3 | 79.78% | 82.14% (0.030) | −2.36 | 79.74% | 82.12% (0.030) | −2.37 | 100% |
+| R4 | 75.73% | 80.51% (0.027) | −4.79 | 75.71% | 80.49% (0.027) | −4.79 | 100% |
+
+R1's 200-draw basis gives 90.53% (0.038) offered and 90.52% capped, for differences of −16.85 pp on both metrics.
+
+**Interpretation.**
+- **Q drives everything.** With mean W fixed, real/randomized offered utilization ≈ 1 − (Step 10B reduction). The maximum deviation is 3.6 × 10⁻⁴, from averaging 1/Q across draws (a Jensen effect).
+- **Signs.** The signs therefore match the Step 10B capacity contrasts: randomized workloads show higher modeled utilization where randomization lowers Q, and lower where it raises Q (R2 W2, W3).
+- **Capping is immaterial.** Capped and offered differ by only 0.01–0.12 pp, because fewer than 1% of minutes exceed Q and they do so by small margins.
+- **The levels are model-bound.** They assume capacity set exactly at the minute-level 1% statistic, with no latency headroom, sub-minute burstiness or queueing. They are demand-side ratios, not measured GPU utilization or billable utilization, and achieved fleet utilization would be expected to be lower.
+
+**Rental price versus ownership cost.**
+- The Step 10C dollars are **rental-price equivalents**: a published CoreWeave rental price, with illustrative discounts. They are not ownership TCO.
+- The conversion is unchanged with κ as an interchangeable annual cost per replica, κ_own = annual ownership cost per 8×H200 replica. It is ΔK = κ·ΔN, or κ·ΔQ/(60S) on the continuous basis.
+- **κ_own is left unset as a labelled parameter to be filled later.** No number was introduced and no TCO research was done.
+- The SemiAnalysis AI Cloud & TCO Model (https://semianalysis.com/ai-cloud-tco-model/) is recorded as one source of such inputs. It was supplied by the user and not retrieved or reviewed. It is not added to `related_work.md`, because it was not reviewed as literature.
+
+**Validity review.** No problem undermining an existing conclusion. Decision C is unchanged, and no new stage is proposed.
