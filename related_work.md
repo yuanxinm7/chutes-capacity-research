@@ -174,3 +174,20 @@ Primary sources: [DeepSeek release announcement](https://www.deepseek.com/news/v
 The historical enforcement question remains outstanding for future consolidated
 correspondence with William Nixon. These sources do not threaten the project’s
 novelty claim and do not justify an unapproved methodology change.
+
+## Step 10A serving-benchmark evidence (reviewed December 6, 2026; New)
+
+Reviewed only to decide on throughput calibration; there was no originality or positioning change. Full fields and classifications are in `research_notes.md`, Step 10A §4.
+
+| Source | URL | Methodology | Finding | Limitation | Relevance |
+|---|---|---|---|---|---|
+| MLPerf Inference `loadgen/mlperf.conf` (read Dec 6, 2026) | https://github.com/mlcommons/inference/blob/master/loadgen/mlperf.conf | Benchmark rules | DeepSeek-R1 Server: TTFT 2,000 ms and TPOT 80 ms at p99; Interactive 1,500 / 15 ms | Reasoning workload; marginal p99 | Informs the S0 TTFT intercept and the S+ TPOT |
+| SGLang PR #2738 / Verda blog (Jan 2025) | https://github.com/sgl-project/sglang/pull/2738 | 8×H200 FP8, random 1k/1k, 1–8 req/s | Median TPOT 144–676 ms | Medians only; old engine | Class D |
+| ionstream H200 report (Mar 2025) | https://www.ionstream.ai/nvidia-h200-deepseek-v3-benchmark-report/ | 8×H200, random 1k/1k | Median TPOT 229–511 ms | Medians only | Class D |
+| GPUStack H200 performance lab (undated) | https://docs.gpustack.ai/2.0/performance-lab/deepseek-r1/h200/ | Burst saturation, R1-0528 | ~16k total tok/s per node; mean TPOT 108–802 ms | No offered rate; overload | Class C |
+| vLLM large-scale serving blog (Dec 17, 2025) | https://vllm.ai/blog/2025-12-17-large-scale-serving | Wide-EP multi-node H200 | "2.2k tokens/s per H200 GPU" | No latency | Class D |
+| InferenceX R1-on-H200 (unofficial mirror) | https://inferencex.semianalysis.com/run/deepseek-r1-on-h200 | Fixed 8k/1k, concurrency sweep | 1,196 tok/s/GPU at 50 tok/s/user | Unverified; no TTFT; replica size unknown | Class B, rejected |
+| MLCommons DeepSeek-R1 article (Sep 9, 2025) and NVIDIA performance page | https://mlcommons.org/2025/09/deepseek-inference-5-1/ ; https://developer.nvidia.com/deep-learning-performance-training-inference/ai-inference | MLPerf Server on 8×B200 | 56,121 tok/s Server at MLPerf limits | B200; reasoning mix; not re-verified against the MLCommons tables | Class B, rejected |
+| TRT-LLM perf overview; SGLang `deepseek_v3` README | (as cited in research notes) | Docs | No DeepSeek results / deployment guidance | — | Class D; hardware feasibility only |
+
+**Novelty implication:** none. The evidence gap (no public joint-SLO, trace-shaped, H200 goodput) supports Decision C. It is not a claim of originality.
