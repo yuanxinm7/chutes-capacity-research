@@ -5142,3 +5142,71 @@ Two items are recorded but do not undermine anything:
 - the "100.000%" rounding, clarified above.
 
 No additional work is proposed.
+
+## Step 10C: illustrative dollar economics and account-size representativeness (December 6, 2026)
+
+### Step 10B resolution (recorded as received)
+
+- Step 10B was reviewed and accepted. All findings and empirical artifacts are preserved.
+- **Decision C is unchanged.** There is no verified sustainable SLO-qualified throughput and no historical Chutes infrastructure cost.
+- **This step** adds two bounded memo additions: a conditional dollar illustration, and a descriptive account-size representativeness check. It is the final authorized computational extension.
+
+### 1.1–1.2 Locked throughput and pricing assumptions (written and committed before any dollar or replica figure was computed)
+
+**Workload and criterion.** W = I + 10·O (Step 10B grid point `c0_r10`), with strictly fewer than 1% of minutes exceeding capacity. Q is the exact Step 10B order statistic x_(19959), in weighted units per minute, computed for each real or randomized workload independently. The counterfactual is whole-day rotation, on draws 0–99 in every window, so all six windows share one draw basis. R1's original 200-draw whole-day values are reported separately.
+
+**Benchmark proxy.** SGLang PR #5571, "enable DeepSeek V3 shared_experts_fusion in sm90", opened by BBuf on April 20, 2025 and merged. It contains an "H200 Benchmark". Verified on December 6, 2026 via a delegated fetch, with verbatim values from the PR page.
+- **Server:** `python3 -m sglang.launch_server --model /DeepSeek-V3 --tp 8 --trust-remote-code --enable-dp-attention --dp-size 8`, with `SGL_ENABLE_JIT_DEEPGEMM=0`.
+- **Bench:** `sglang.bench_serving --backend sglang-oai --num-prompts 50 --request-rate 10 --dataset-name random --random-input-len 10000 --random-output-len 500 --random-range-ratio 1`.
+- **"main" (pre-change) block:**
+  - 50 successful requests in a 61.49 s duration;
+  - 500,000 input and 25,000 output tokens;
+  - request throughput 0.81 req/s against the 10.0 req/s traffic rate;
+  - input 8,130.91 tok/s and output 406.55 tok/s;
+  - median TTFT 21,000.66 ms (mean 19,739.69; P99 34,741.34);
+  - median ITL 45.14 ms;
+  - concurrency 48.13.
+- **Weighted throughput:** 8,130.91 + 10 × 406.55 = **12,196.41 units/s**. All the user-supplied details are confirmed.
+- **What the page does not state:**
+  - **Precision:** not stated. DeepSeek-V3 weights are distributed in FP8, but the run's precision is not independently established.
+  - **Model revision:** not stated. `/DeepSeek-V3` is a local path and is not established as V3-0324.
+  - **GPU count:** "8×H200" is not written out; it is implied by `--tp 8`.
+  - **Latency targets or saturation:** no discussion of either.
+- **Interpretation.** Achieved 0.81 req/s against 10 offered req/s, about 48 of 50 requests concurrent, and a 21 s median TTFT indicate an overloaded, saturation-oriented test. It fails S0, and it does not establish sustainable service throughput or a physical ceiling. It is proxy evidence anchoring an illustrative 8×H200 FP8 replica, not a DeepSeek-V3-0324 FP8 calibration.
+
+**Hypothetical replica service rates S** (weighted units/s per 8-GPU replica):
+
+| Scenario | S | Share of the benchmark's 12,196.41 |
+|---|---:|---:|
+| Heavily derated | 3,000 | ≈ 25% |
+| Intermediate derating (**illustrative calculation reference**) | 6,000 | ≈ 49% |
+| Saturation-oriented | 12,000 | ≈ 98% |
+
+- **None of these rates is latency-qualified.** Sustainable throughput at S0 could lie outside the range, including below 3,000.
+- **6,000 is a calculation reference,** not an expected or estimated service rate.
+
+**Published price.** CoreWeave pricing page (https://coreweave.com/pricing), retrieved December 6, 2026 via a delegated text fetch; there is no "last updated" date on the page.
+- NVIDIA HGX H200: 8 GPUs, 141 GB VRAM each, 128 vCPUs, 2,048 GB RAM; **On-Demand Price $65.12 / Hour**.
+- Reserved Compute Capacity: "CoreWeave offers up to 60% discounts over our On-Demand prices for committed usage."
+- No H200 reserved rate is published.
+- The page also lists an H200 spot price of $23.68/hour, which is **not** used: spot is not equivalent to continuously available capacity.
+
+**Annual rental-price equivalents per replica** (8,760 h/yr, continuous):
+
+| Pricing scenario | κ ($/replica-yr) |
+|---|---:|
+| Published on-demand | 65.12 × 8,760 = 570,451.20 |
+| Illustrative 30% commitment discount (**reference**) | 399,315.84 |
+| Illustrative 60% commitment discount | 228,180.48 |
+
+The discounts are hypothetical applications of the advertised "up to 60%" range, not verified H200 contract quotes. All three prices are rental-price equivalents: they are not ownership or procurement costs, negotiated rates, or historical Chutes expenditure.
+
+**Calculations** (per workload, then summarized; exact Step 10B per-draw Q values):
+- **Continuous replica-equivalents:** R = Q/(60·S).
+- **Integer replicas:** N = ceil(Q/(60·S)).
+- **Incremental continuous capacity:** R_real − mean_d R_d. It is never rounded.
+- **Incremental integer fleet:** N_real − mean_d N_d. The randomized mean may be fractional.
+- **Incremental annual rental-price equivalent:** (N_real − mean N_d) × κ. The continuous counterpart ΔR × κ is shown alongside for comparison.
+- **GPU equivalents:** 8 × replicas.
+- **Uncertainty:** MCSE of mean R_d and mean N_d. The Step 10B precision status is carried forward; R2 W3 whole-day c0_r10 meets the criterion, but neighbouring grid points do not.
+- **Scope:** no MW and no other hardware scenario.
