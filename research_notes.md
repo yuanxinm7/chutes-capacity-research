@@ -4934,3 +4934,35 @@ The nine earlier unresolved questions (Step 7 §13) are preserved unchanged.
   - the cache fraction.
 - **Code:** latency code and tests are in Git. Generated latency profiles stay in the Git-excluded `outputs/step_10a_latency/`. No earlier artifact was modified.
 - **Stopping here** for explicit approval before Step 10B.
+
+## Step 10B: relative joint-workload capacity and final economic synthesis (December 6, 2026)
+
+### Step 10A resolution (recorded as received)
+
+- Step 10A was reviewed. **Decision C is accepted**: the evidence does not support credible absolute GPU fleet sizing. Absolute-throughput research stops; no sustainable service rate is invented.
+- The observed latency findings, the prospective objective S0 (a hypothetical modeling requirement, not a verified historical SLA), the benchmark rejections and the hardware evidence are retained.
+- Model A, W_t = (1 − c)·I_t + r·O_t, is approved with exactly c ∈ {0, 0.5} × r ∈ {3, 10, 30}. These are illustrative assumptions, not measured cache fractions or calibrated weights.
+- This is the final planned quantitative stage.
+
+### Locked Step 10B definitions (written and committed before any Step 10B result was computed)
+
+- **Inputs.** Only the existing validated full-period joint (I_t, O_t) minute vectors: each window's real vector, every saved randomized draw, and the Step 9 within-day / within-hour draws. Step 9 random-minute compatibility replicas and validation reproductions are excluded. Each vector file's sha256 is checked against its draw `COMPLETE.json`; the Step 9 real vector must equal the saved real vector. Nothing is regenerated.
+- **Order of operations** (Step 9B approval, index units, no integer step): W_t per minute from one joint vector → exact order statistic per workload → per draw independently → mean and distribution over draws → real − mean. Never from an averaged vector, never by combining marginal statistics.
+- **Strict exceedance.** C is the smallest level with #{t : W_t > C} < α·n over all n minutes, zeros included; equality is not exceedance. This gives C = x_(k) with k = n − ceil(α·n) + 1:
+  - n = 20,160: 0.1% → x_(20140); 1% → x_(19959); 5% → x_(19153);
+  - n = 60,480 (R2 42 d): 0.1% → x_(60420); 1% → x_(59876); 5% → x_(57457).
+  - Correction to Step 10A §8 item 7, which wrote the 5% statistic as x_(ceil(0.95n)) = x_(19152). That is one rank too low under the strict criterion, because 5% of 20,160 is an integer (1,008). The 1% and 0.1% indices are unaffected.
+- **Effective weights.** W = (1 − c)·(I + r/(1 − c)·O), so the six points have effective output weights 3, 10, 30 (c = 0) and 6, 20, 60 (c = 0.5). Relative contrasts depend only on the effective weight. They therefore do not separately identify caching and output-token intensity.
+- **Per outcome** (window × experiment × grid point × target): real C; mean, sd, p5/p50/p95, min/max of the per-draw C_d; MCSE; real − mean (index tokens/min); reduction = (real − mean)/real; real excess = (real − mean)/mean; share of draws ≥ real.
+  - **Cap-sensitivity experiments** use the real 163,840-cap vector as their real.
+  - **Paired contrasts** use the pairing types recorded in Steps 7 and 9 (coupled, matched, index-paired), scaled by the primary real C of the same grid point and target.
+- **Draw bases.** All windows use draws 0–99. R1's matched comparisons with the Step 9 experiments use draws 0–99. R1's original saved experiments are also reported separately on all 200 draws.
+- **Precision.** The unchanged B3 criterion is applied separately at each target: |mean₁₀₀ − mean₇₅| ≤ 1% of real C, and MCSE ≤ 0.2% of real C. Contrasts use the same scale. R1's 200-draw estimates use the round-1 documented rule (175 → 200), reported descriptively. Failures are reported; no draws are added.
+- **Marginal comparison.** Input-only and output-only statistics come from the same vectors. Their 1% values must reproduce the saved per-draw p99 statistics exactly. They are used only to compare conclusions, never combined into a capacity.
+- **Robustness rule.** The principal conclusions are robust if, across the six grid points:
+  - each window's sign of the main-counterfactual reductions is unchanged;
+  - the ordering of windows and of counterfactuals is substantially unchanged.
+
+  If so, this is reported briefly and no further scenarios are searched.
+- **Latency supplement.** Missing-TTFT shares by demand band come from the saved Step 10A count tables only.
+- **Implementation.** `src/joint_capacity.py`, `tests/test_joint_capacity.py`, `scripts/analyze_step_10b_joint_capacity.py`. Outputs go to the Git-excluded `outputs/step_10b_joint_capacity/`. The Step 10A safeguards are retained: AC power, ≥ 2.5 GiB available, disk headroom, RSS review 4 GiB / stop 6 GiB.
