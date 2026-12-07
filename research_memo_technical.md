@@ -59,7 +59,7 @@ uncalibrated throughput and price assumptions (§8); these are conditional illus
    In all six windows the largest 1% of accounts have a smaller whole-day contrast than the other 99%, by 1.1 to
    41 pp. The gap meets the precision criterion with a consistent sign across draws in four windows; R2 W3 fails the
    precision criterion and R4's sign varies across draws. Large accounts are also individually steadier. However,
-   the large groups amount to only 1.2–10.2 effective accounts, and R2 W2 and W3 are dominated by a single account. "Large on Chutes" is not a contract customer (§10).
+   the large groups amount to only 1.2–10.2 effective accounts (joint-workload-weighted), and R2 W2 and W3 are dominated by a single account. "Large on Chutes" is not a contract customer (§10).
 8. **An illustrative dollar scenario, conditional on unverified throughput.** Assume 6,000 weighted units/s per
    8×H200 replica and $399,316 per replica-year. The modeled contrast then corresponds to:
 
@@ -107,7 +107,7 @@ original research statement. Its later steps were not undertaken:
 - pricing;
 - multi-layer contracts.
 
-**Data.** The Chutes / Harvard MadSys trace from *A Year in LLM Serving* (arXiv 2608.13573).
+**Data.** The Chutes production trace released with Nixon et al. (2026), arXiv:2608.13573.
 - **Content.** Request-level rows with an anonymized account (`user_id`, re-hashed every round of about three
   months), model service (`chute_id`), start and completion timestamps normalized to 1970, recorded input/output
   tokens, and TTFT.
@@ -126,8 +126,10 @@ original research statement. Its later steps were not undertaken:
 - **Invocation counts** (84 observation days: R1, the 42-day R2 period covering W1–W3, R3, R4). Offered invocations
   (all valid-account invocations, including those with missing token counts): 103,445,671 / 224,919,899 /
   26,297,193 / 13,979,858, total 368,642,621. Included in the primary recorded-token workload (both token fields
-  recorded, input ≤ 131,072): 98,760,905 / 202,473,255 / 25,138,899 / 13,890,586, total 340,263,645. The difference
-  is missing-token invocations plus cap exclusions.
+  recorded, input ≤ 131,072): 98,760,905 / 202,473,255 / 25,138,899 / 13,890,586, total 340,263,645.
+- **Excluded invocations.** The remaining 28,378,976 are excluded. They include missing-token invocations and other
+  ineligible records, such as inputs above the cap. Not every excluded invocation is therefore a
+  missing-token invocation.
 - **Workload measure.** Recorded tokens are attributed to each request's start minute. Primary workload excludes
   inputs above 131,072 tokens; a 163,840-token sensitivity is also reported.
 - **Accounts.** Accounts are platform identifiers, not firms. Identities are never matched across rounds.
@@ -544,7 +546,7 @@ hypothetical throughput, not calibrated estimates; no MW figure is computed.
 - Both groups are re-timed with the *same* saved whole-day offsets, replayed deterministically.
 - The two subgroup vectors reproduce every saved aggregate draw exactly.
 
-| Window | Large: share of workload / effective accounts | Large reduction | Smaller reduction | Large − smaller (pp) |
+| Window | Large: share of workload / effective accounts (W-weighted)¹ | Large reduction | Smaller reduction | Large − smaller (pp) |
 |---|---|---:|---:|---:|
 | R1 | 26% / 5.8 | 9.7% | 20.1% | −10.4 |
 | R2 W1 | 29% / 2.2 (one account 67%) | −10.7% | 30.7% | −41.4 |
@@ -552,6 +554,8 @@ hypothetical throughput, not calibrated estimates; no MW figure is computed.
 | R2 W3 | 70% / 1.4 (one account 84%) | −2.3%† | 5.5% | −7.8† |
 | R3 | 28% / 6.0 | −1.2% | 6.3% | −7.5 |
 | R4 | 17% / 10.2 | 3.9% | 4.9% | −1.1 (72/100 draws < 0) |
+
+¹ Effective accounts are the inverse Herfindahl index of account shares. §5 weights accounts by their shares of recorded input tokens over the whole window; this table weights them by their shares of the joint workload W within each group. The two counts are different measures and are not directly comparable.
 
 **Observed patterns**
 - **Size contrast.** Large accounts have smaller contrasts in every window. The difference meets the precision
@@ -641,5 +645,6 @@ no errors. That rate, expressed per index unit, is S.
 sourced κ and power per replica, it gives conditional dollar and MW contrasts. Even then, the results would remain
 conditional on the hypothetical configuration rather than the historical Chutes fleet.
 
-**References.** Full citations for all public sources are listed in the main memo (`research_memo.md`, References)
-and in `related_work.md`.
+**References.** Principal trace paper: Nixon, William; Durbin, Jon; Standhartinger, Florian; Gunawi, Haryadi S.; and Yang, Juncheng. (2026). *A Year in LLM Serving: Workload Evolution, Caching and Load-Balancing*. arXiv:2608.13573. https://arxiv.org/abs/2608.13573
+Full citations for all other public sources are listed in the main memo (`research_memo.md`, References) and
+in `related_work.md`.

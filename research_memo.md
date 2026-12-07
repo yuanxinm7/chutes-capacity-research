@@ -10,7 +10,11 @@ benchmark evidence, and derivations are in the technical appendix, `research_mem
   a TEE-labeled service (window R4).
 - **What 368,642,621 counts.** It counts *offered* invocations, including those with missing token counts.
 - **What the analysis uses.** The eligible recorded-token subset: 340,263,645 invocations with both token counts
-  recorded and input ≤ 131,072 tokens. Missing-token invocations add no recorded workload; their compute is unknown.
+  recorded and input ≤ 131,072 tokens.
+- **Excluded invocations.** The remaining 28,378,976 are excluded. They include missing-token invocations and other
+  ineligible records, such as inputs above the 131,072-token cap. Not every excluded invocation is
+  therefore a missing-token invocation. None of them adds recorded workload, and the compute of missing-token invocations is
+  unknown.
 
 ---
 
@@ -32,7 +36,7 @@ compared with the mean capacity needed when each account's demand is randomly re
    Re-timing that preserves hourly totals changes capacity by −0.6% to +0.6%. Within-day and whole-day re-timing
    change it by up to 12.2% and 18.6%.
 3. **Larger Chutes accounts show smaller contrasts and greater individual steadiness.** But the top-1% groups
-   comprise only 1.2–10.2 effective accounts, and their contract status is unknown.
+   comprise only 1.2–10.2 effective accounts (joint-workload-weighted), and their contract status is unknown.
 4. **Alignment changes modeled utilization and conditional economics.**
    - **Utilization.** With each workload sized at its own capacity, real traffic's modeled demand-side utilization
      is 72–83%. In R1, randomized traffic's is 16.8 pp higher.
@@ -48,7 +52,7 @@ scenarios, not estimates, bounds or confidence intervals.
 
 ## 2. Research question, data and counterfactual methodology
 
-**Data.** The Chutes / Harvard MadSys trace accompanying *A Year in LLM Serving* [1, 2].
+**Data.** The Chutes production trace released with Nixon et al. (2026) [1, 2].
 - **Rows.** Each row is one API invocation, with an anonymized account, a start time, and recorded input and output
   tokens.
 - **Accounts.** They are re-hashed each round and never linked across rounds.
@@ -78,7 +82,7 @@ These are descriptive re-timings, not feasible interventions. Their contrasts ar
 
 **Exhibit 1. Capacity reduction, randomized relative to real** (%, W = I + 10·O, 1% exceedance)
 
-| Window | Effective input accounts | Whole-day | Within-day | Within-hour | Random-minute |
+| Window | Effective accounts (input-weighted)¹ | Whole-day | Within-day | Within-hour | Random-minute |
 |---|---:|---:|---:|---:|---:|
 | R1 | 65 | 18.6 | 4.6 | 0.6 | 21.1 |
 | R2 W1 | 28 | 6.4 | 1.6 | −0.1 | 7.0 |
@@ -88,6 +92,8 @@ These are descriptive re-timings, not feasible interventions. Their contrasts ar
 | R4 | 386 | 5.9 | 12.2 | −0.4 | 14.0 |
 
 ‡ Fails the prospective precision criterion; R2 W3's whole-day value meets it only narrowly.
+
+¹ Effective accounts are the inverse Herfindahl index of account shares. Exhibit 1 weights accounts by their shares of recorded input tokens over the whole window; Exhibit 2 weights them by their shares of the joint workload W within each group. The two counts are different measures and are not directly comparable.
 
 **Reading**
 - **R1 is large but not representative.** Diversity alone does not explain it: R4 has six times R1's effective
@@ -123,7 +129,7 @@ with the same saved whole-day offsets.
 
 **Exhibit 2. Whole-day capacity reduction by account group** (%, W = I + 10·O)
 
-| Window | Large group: workload share / effective accounts | Large | Smaller 99% | Gap (pp) |
+| Window | Large group: workload share / effective accounts (W-weighted)² | Large | Smaller 99% | Gap (pp) |
 |---|---|---:|---:|---:|
 | R1 | 26% / 5.8 | 9.7 | 20.1 | −10.4 |
 | R2 W1 | 29% / 2.2 | −10.7 | 30.7 | −41.4 |
@@ -133,6 +139,8 @@ with the same saved whole-day offsets.
 | R4 | 17% / 10.2 | 3.9 | 4.9 | −1.1 |
 
 † Fails the precision criterion.
+
+² W-weighted, within the large group; not comparable with Exhibit 1's input-weighted counts (see the note to Exhibit 1).
 
 **Three distinctions**
 1. **Observed within Chutes.** Large accounts have smaller contrasts in all six windows.
@@ -245,7 +253,8 @@ CoreWeave's $65.12/h on-demand price [4] × 8,760 h, less an illustrative 30% di
 
 ## References
 
-1. Harvard MadSys / Chutes. *A Year in LLM Serving*. arXiv:2608.13573. https://arxiv.org/abs/2608.13573
+1. Nixon, William; Durbin, Jon; Standhartinger, Florian; Gunawi, Haryadi S.; and Yang, Juncheng. (2026). *A Year in LLM Serving: Workload Evolution, Caching and Load-Balancing*. arXiv:2608.13573.
+   https://arxiv.org/abs/2608.13573
 2. harvardMadsys. *chutes_metadata* dataset, Hugging Face. https://huggingface.co/datasets/harvardMadsys/chutes_metadata
    (verified December 4, 2026); companion repository https://github.com/HarvardMadSys/chutes_workload (commit `dad9a64`).
 3. BBuf. "enable DeepSeek V3 shared_experts_fusion in sm90", SGLang pull request #5571, April 20, 2025 ("H200

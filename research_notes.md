@@ -5490,3 +5490,9 @@ Editorial revision only. The quantitative results through commit 5aed035 are fro
 - **Rounding.** The R2 W3 dollar range is shown as −$0.25M to −$1.6M, matching `dollars.csv` (previously rounded to −$0.2M).
 
 **Citations.** Contractual-source URLs are taken from the verified Step 10C fetches. Paper authors are not recorded in verified project records, so the paper is cited by institution and arXiv identifier.
+
+**Bibliographic and wording corrections after review (December 6, 2026).**
+- **Paper citation.** Replaced with the citation supplied by the user: Nixon, William; Durbin, Jon; Standhartinger, Florian; Gunawi, Haryadi S.; and Yang, Juncheng (2026), *A Year in LLM Serving: Workload Evolution, Caching and Load-Balancing*, arXiv:2608.13573. In-text form: Nixon et al. (2026). This resolves the earlier missing-author issue.
+- **Excluded invocations.** The 28,378,976 invocations between the offered and included totals are now described as excluded. They include missing-token invocations and other ineligible records, such as cap exclusions; not all are missing-token invocations.
+- **Effective accounts.** Footnotes now distinguish input-token-weighted effective accounts (full window) from joint-workload-weighted effective accounts (within account-size groups).
+- No calculations changed.
