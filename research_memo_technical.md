@@ -220,7 +220,8 @@ compatibility replicas and validation reproductions, and some realizations reuse
 **Output-token reductions:** 20.6%, 3.5%, −4.0%, −3.0%, 1.5% and 5.6% (same window order as the table above).
 
 **Interpretation (descriptive).** R1's contrast is substantial but not representative. Positive contrasts recur in
-R2 W1, R3 and R4, at a quarter to a third of R1's size. The concentrated windows are near zero or negative. Every
+R2 W1, R3 and R4, at roughly one-sixth to two-fifths of R1's size (R3 3.4%, R4 5.9% and R2 W1 7.7%, against R1's
+19.7%). The concentrated windows are near zero or negative. Every
 negative and near-zero result is retained.
 
 ---
@@ -471,7 +472,7 @@ and every observation minute counts, including zeros.
 
 **Method.** Each metric is computed separately for the real workload and for every saved whole-day draw, and the
 per-draw ratios are then averaged. Only existing saved vectors are used; every Q reproduces the Step 10B value exactly.
-Primary basis is draws 0–99; R1's 200-draw result is identical to two decimals (offered −16.85 pp).
+Primary basis is draws 0–99; R1's 200-draw result differs by only 0.01 pp (offered −16.85 pp, against −16.84 pp).
 
 | Window | Offered: real | Offered: mean randomized (MCSE) | Δ offered, real − randomized | Capped: real | Capped: mean randomized (MCSE) | Δ capped, real − randomized |
 |---|---:|---:|---:|---:|---:|---:|
@@ -482,8 +483,9 @@ Primary basis is draws 0–99; R1's 200-draw result is identical to two decimals
 | R3 | 79.78% | 82.14% (0.03) | −2.36 pp | 79.74% | 82.12% (0.03) | −2.37 pp |
 | R4 | 75.73% | 80.51% (0.03) | −4.79 pp | 75.71% | 80.49% (0.03) | −4.79 pp |
 
-‡ In R2 W3, 30 of 100 draws have lower offered utilization than the real workload, so the sign is not uniform
-across draws. In every other window all draws fall on the same side.
+‡ In R2 W3, 30 of 100 draws have higher utilization than the real workload and 70 have lower, on both metrics, so the
+sign is not uniform across draws. In every other window all draws fall on the same side of the real workload on both
+metrics (100 of 100; R1 also 200 of 200), as recorded in the saved `outputs/step_10d_utilization/per_workload.csv`.
 
 **Reading**
 - **For offered utilization, the difference comes entirely from Q.** Whole-day rotation conserves each account's total. Mean W is therefore
@@ -493,8 +495,8 @@ across draws. In every other window all draws fall on the same side.
 - **Capping changes almost nothing.** Fewer than 1% of minutes exceed Q, by small amounts. Offered and capped
   utilization therefore differ by 0.01–0.12 pp.
 - **The levels are optimistic.** Capacity is sized exactly at the minute-level 1% statistic, with no latency headroom
-  and no sub-minute burstiness. Achieved hardware utilization in a real fleet would be expected to be lower. The
-  levels should be read only as a comparison between real and randomized workloads under the same model.
+  and no sub-minute burstiness. The model does not establish how these levels relate to achieved hardware
+  utilization in a real fleet. The levels should be read only as a comparison between real and randomized workloads under the same model.
 
 ---
 
@@ -620,7 +622,16 @@ demand is aligned:
 - **Counterfactuals.** They are descriptive. The regime boundary and several Step 8 metrics are post hoc
   (disclosed).
 - **Unconverged estimates.** R2 W3 and the 0.1% tail estimates are not fully converged.
-- **Unresolved.** An unresolved, correlated R2 W3 variance-check deviation remains.
+- **Unresolved variance-check deviation (R2 W3).** This is an implementation check comparing analytic with
+  empirical draw variances (`outputs/step_9_temporal_scale/analysis/variance_check.csv`; `research_notes.md`,
+  "Step 9B documentation and consistency audit", §3).
+  - **Random-minute.** W3's deviation is negative in all five measures: z = −2.23 (input), −2.98 (output), −3.08
+    (requests), −3.35 (offered) and −2.10 (missing). All five measures are moved by the same 100 permutation sets, so
+    this is one correlated draw-set fluctuation.
+  - **Within-day.** W3's within-day deviation is confined to input (z = +3.16).
+  - **No error found.** The review found no definitional, normalization, scenario-matching or arithmetic error.
+  - **Status.** Unresolved, and not investigated further, because that would require additional draws. It does not
+    bear on the p99 results.
 - **Account-size check.** It is descriptive, confounded by concentration, and does not identify contract customers.
 - **Dollar illustration.** It rests on hypothetical throughput and discounts and does not reverse Decision C. Its
   figures are rental-price equivalents; ownership cost per replica (κ_own) is an unfilled parameter.
@@ -647,6 +658,11 @@ study of correlated inference demand, and literature coverage is not exhaustive.
 
 **Result it would supply.** The highest rate at which ≥ 95% of requests jointly meet S0, with no backlog growth and
 no errors. That rate, expressed per index unit, is S.
+
+**Scope of the calibration.** Such a benchmark would calibrate S for that specific hypothetical serving configuration
+(hardware, engine, precision, cold-cache prompts) and the resampled workload mix. It would not necessarily represent
+all observed traffic patterns, such as warm-cache reuse or sub-minute burst structure, or the historical Chutes
+serving configurations.
 
 **What S would enable.** With S, Q/(60·S) gives continuous and integer replica requirements. With separately
 sourced κ and power per replica, it gives conditional dollar and MW contrasts. Even then, the results would remain
