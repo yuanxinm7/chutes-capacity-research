@@ -142,3 +142,37 @@ def test_input_validation():
         jc.capacity(np.array([1.0, np.nan]), 10)
     with pytest.raises(ValueError):
         jc.effective_weight(1.0, 3)
+
+
+def test_integer_replicas_exact_multiples_and_ceiling():
+    assert jc.integer_replicas(360_000.0, 6000.0) == 1          # exactly 60 * 6000
+    assert jc.integer_replicas(360_001.0, 6000.0) == 2
+    assert jc.integer_replicas(0.0, 6000.0) == 0
+    assert jc.integer_replicas(1.0, 3000.0) == 1
+    assert jc.integer_replicas(76_458_599.0, 6000.0) == math.ceil(76_458_599 / 360_000)
+    assert jc.integer_replicas(1.5, 0.5) == 1                     # non-integral path: 1.5 / 30
+    with pytest.raises(ValueError):
+        jc.integer_replicas(1.0, 0.0)
+
+
+def test_replica_contrast_integer_mean_fractional_and_signed_dollars():
+    s, k = 6000.0, 399_315.84
+    per = 60 * s
+    draws = [per * 9.5, per * 10.2, per * 9.9, per * 10.0]   # integer fleets 10, 11, 10, 10 -> mean 10.25
+    out = jc.replica_contrast(per * 10.4, draws, s, k)
+    assert out["real_integer"] == 11 and out["mean_randomized_integer"] == pytest.approx(10.25)
+    assert out["incremental_integer"] == pytest.approx(0.75)
+    assert out["incremental_continuous"] == pytest.approx(10.4 - (9.5 + 10.2 + 9.9 + 10.0) / 4)
+    assert out["incremental_annual_dollars_integer"] == pytest.approx(0.75 * k)
+    assert out["incremental_gpus_integer"] == pytest.approx(6.0)
+    neg = jc.replica_contrast(per * 9.0, draws, s, k)         # real below randomized: negative dollars kept
+    assert neg["incremental_integer"] < 0 and neg["incremental_annual_dollars_integer"] < 0
+
+
+def test_lower_throughput_scales_continuous_contrast_and_price_scales_dollars():
+    draws = [1.0e7, 1.1e7, 0.9e7]
+    a = jc.replica_contrast(1.2e7, draws, 3000.0, 1.0)
+    b = jc.replica_contrast(1.2e7, draws, 6000.0, 1.0)
+    assert a["incremental_continuous"] == pytest.approx(2 * b["incremental_continuous"])
+    c = jc.replica_contrast(1.2e7, draws, 6000.0, 2.0)
+    assert c["incremental_annual_dollars_continuous"] == pytest.approx(2 * b["incremental_annual_dollars_continuous"])

@@ -139,3 +139,47 @@ def replica_equivalents(q_per_minute: float, service_rate_per_second: float) -> 
     if service_rate_per_second <= 0:
         raise ValueError("service rate must be positive")
     return q_per_minute / (60.0 * service_rate_per_second)
+
+
+def integer_replicas(q_per_minute: float, service_rate_per_second: float) -> int:
+    """Smallest integer replica count N with N * 60 S >= Q, i.e. ceil(Q / (60 S)).
+
+    Uses exact integer arithmetic when Q and S are integral (the case for every W = I + 10 O capacity and the
+    illustrative rates), so a capacity that is an exact multiple of 60 S is not rounded up by floating error.
+    """
+    if service_rate_per_second <= 0:
+        raise ValueError("service rate must be positive")
+    if q_per_minute < 0:
+        raise ValueError("capacity must be non-negative")
+    if float(q_per_minute).is_integer() and float(service_rate_per_second).is_integer():
+        per_replica = 60 * int(service_rate_per_second)
+        return -(-int(q_per_minute) // per_replica)
+    return int(math.ceil(q_per_minute / (60.0 * service_rate_per_second)))
+
+
+def replica_contrast(real_q: float, draw_q: Sequence[float], service_rate_per_second: float,
+                     annual_price_per_replica: float, gpus_per_replica: int = 8) -> dict[str, float]:
+    """Continuous and integer replica requirements for one real workload and its per-draw randomized workloads.
+
+    Each workload is converted independently; the randomized mean of integers may be fractional.  The continuous
+    difference is never rounded.  Dollars use the integer difference (primary) and the continuous one (comparison).
+    """
+    s, k = float(service_rate_per_second), float(annual_price_per_replica)
+    r_real = replica_equivalents(real_q, s)
+    r_draws = np.array([replica_equivalents(q, s) for q in draw_q], dtype=np.float64)
+    n_real = integer_replicas(real_q, s)
+    n_draws = np.array([integer_replicas(q, s) for q in draw_q], dtype=np.float64)
+    d_cont = r_real - float(r_draws.mean())
+    d_int = n_real - float(n_draws.mean())
+    return {
+        "service_rate": s, "annual_price_per_replica": k,
+        "real_continuous": r_real, "mean_randomized_continuous": float(r_draws.mean()),
+        "mcse_randomized_continuous": mcse(r_draws), "incremental_continuous": d_cont,
+        "real_integer": n_real, "mean_randomized_integer": float(n_draws.mean()),
+        "mcse_randomized_integer": mcse(n_draws), "incremental_integer": d_int,
+        "randomized_integer_min": float(n_draws.min()), "randomized_integer_max": float(n_draws.max()),
+        "share_draws_at_modal_integer": float(np.mean(n_draws == np.bincount(n_draws.astype(int)).argmax())),
+        "incremental_gpus_integer": gpus_per_replica * d_int, "incremental_gpus_continuous": gpus_per_replica * d_cont,
+        "incremental_annual_dollars_integer": d_int * k, "incremental_annual_dollars_continuous": d_cont * k,
+        "mcse_annual_dollars_integer": mcse(n_draws) * k,
+    }
