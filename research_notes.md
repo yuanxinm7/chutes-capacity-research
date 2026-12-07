@@ -3603,7 +3603,7 @@ Cells are outcomes meeting the criterion out of those monitored. Every stability
 
 ### 14. Capacity-modeling handoff (recommendation only; no capacity, GPU, cost or power calculation done)
 
-**Saved joint minute-level vectors** (`vector_inventory.json`; every vector file checked against its `COMPLETE.json` SHA-256: 0 mismatches over 1,000 draw files):
+**Saved joint minute-level vectors** (`vector_inventory.json`; every vector file checked against its `COMPLETE.json` SHA-256: 0 mismatches over 800 draw files; *corrected in the Step 9B audit, originally stated as 1,000: the inventory's `complete_records_checked` values are R1 200 and 100 each for R2 42 d, W1, W2, W3, R3, R4*):
 
 | Window | Run directory | Draws | Experiments in every draw (full-window grid) | Extra periods | Real vectors | Offered / missing columns |
 |---|---|---:|---|---|---|---|
@@ -4341,7 +4341,7 @@ A − B > 0 means A's randomized p99 is higher, so B gives the larger reduction.
 
 ### Convergence (unchanged prospective criterion: stability |mean₁₀₀ − mean₇₅| ≤ 1% of real; MCSE ≤ 0.2% of real; checkpoints 25/50/75/100 in `convergence.csv`)
 
-- **New experiments:** 55 of 60 full-window p99 outcomes meet the criterion, and 44 of 60 maxima.
+- **New experiments:** 55 of 60 full-window p99 outcomes meet the criterion, and 44 of 60 maxima. *(Step 9B audit: these counts include the non-gating missing-token outcomes. Gating outcomes only: p99 46 of 48, maxima 33 of 48; see the Step 9B section.)*
 - **Every stability check passed;** all failures are precision failures.
 - **Token p99:** every input and output p99 outcome of both new experiments meets the criterion in R1, R2 W1, R2 W2, R3 and R4. So do all their coupled and index-paired contrasts. The one exception, discussed next, is in R2 W3.
 - **Important p99 precision failure: R2 W3 within-day output p99.**
@@ -4354,7 +4354,7 @@ A − B > 0 means A's randomized p99 is higher, so B gives the larger reduction.
   - W3 request, offered and missing contrasts: 1.0–1.4×;
   - R4 missing-token p99: 1.2–4.4×, recommended up to 1,900.
 - **Maxima failures:** 1.0–6.0× the limit, broadly across windows. The largest is W3 within-hour offered-request max at 5.6× (recommended 3,150 draws).
-- No window was extended; any targeted extension needs approval. In total, 796 outcomes and contrasts were evaluated (including saved experiments recomputed on draws 0–99); 280 fail, all on precision.
+- No window was extended; any targeted extension needs approval. In total, 796 outcomes and contrasts were evaluated (including saved experiments recomputed on draws 0–99); 280 fail, all on precision. *(Step 9B audit: 796 is every row of `convergence.csv`, including 56 random-minute replica rows, 146 missing-token rows (10 rows are both) and non-gating contrasts; see the Step 9B section for the breakdown.)*
 
 ### Central research questions
 
@@ -4431,3 +4431,103 @@ A − B > 0 means A's randomized p99 is higher, so B gives the larger reduction.
 - **Report the concentrated windows separately.** In R2 W2/W3, randomization may raise p99.
 - **Approvals before any extension.** Any targeted extension (R2 W3 output p99 to 200 draws, or companion and maximum outcomes) needs approval. The earlier deferral of B3c and Gate D draws stands.
 - **Stopping here.** I am stopping for review before capacity modeling.
+
+## Step 9B documentation and consistency audit (December 6, 2026)
+
+Documentation only. Evidence comes from existing manifests (`RUN_COMPLETE.json`, per-draw `COMPLETE.json`), `outputs/step_7_empirical_synthesis/vector_inventory.json`, the Step 9 `convergence.csv` and `variance_check.csv`, the code and the existing notes. There were no rescans, reruns, new randomization, filtering changes or modifications to empirical artifacts.
+
+### 1. Draw-count reconciliation
+
+The Step 7 statement "0 mismatches over 1,000 draw files" was wrong. The inventory checked **800** draw files, and the statement has been corrected in place. Each counting unit is kept separate below.
+
+| Unit | Pre-Step 9 | Step 9 | Evidence |
+|---|---|---|---|
+| Completed research runs (`RUN_COMPLETE.json`) | 7: R1 (`step_3_runs/full_100_seed42_20261206`; the name predates the 200-draw total), R2 42 d, W1, W2, W3 (`step_5_round2_b3`), R3, R4 (`step_6_gate_d/randomization`) | 6 (`step_9_temporal_scale/runs/*`) | Completion markers |
+| Run-level Monte Carlo draw iterations (draw directories) | 800 = R1 200 + 6 × 100 | 600 = 6 × 100 (draws 0–99) | `vector_inventory.json` `complete_records_checked`; Step 9 run manifests |
+| Distinct (seed, draw) identities | 800 | 0 new: all 600 reuse pre-Step 9 identities (R1 draws 0–99 of seed 42; seeds 5201/5202/5203/5301/5401 draws 0–99) | Seed mapping; Step 9 offsets derived from the saved `within_day` stream |
+| Counterfactual scenario realizations | 4,100 = R1 200 × 4 (800) + 42 d 100 × 7 (700) + W1 100 × 6 (600) + W2, W3, R3, R4 100 × 5 each (2,000). Of these, 700 are 163,840-cap sensitivity realizations | 1,200 new research realizations (within-hour + within-day, 6 × 100 × 2) | Experiment lists in run manifests |
+| Compatibility replicas | none | 600 random-minute replica realizations (validation only; bit-identical to saved draws) | Step 9 validator |
+| Validation reproductions | 12 directories: B3 runs 4 × 2, Gate D runs 2 × 2. Also 3 (100-draw) and 6 (200-draw) R1 in-analysis recomputations | 12 directories (6 × 2) | `validation_reproduction/` |
+| Performance-pilot draws (excluded from research) | Step 3a: 5 draws, seed 20261205, 20 realizations (not a `RUN_COMPLETE` run). B3b: 6 draws (2 each at seeds 1005202 / 1005201 / 1005242), 36 realizations | none | Pilot directories |
+
+**Cause of the discrepancy.** No manifest shows 1,000 research draw files. The individually reported counts (200 + 6 × 100) are correct; only the total was wrong. Nothing in the evidence identifies where 1,000 came from, so no origin is asserted. Vector-checksum verification is unaffected: every one of the 800 files matched (0 mismatches).
+
+### 2. Assumptions-register audit
+
+New and annotated entries are in `assumptions.md` under "Step 9B audit". Most conventions examined are already documented and match the code:
+
+- valid identifiers (non-null, non-blank after trimming);
+- start-minute bucketing (`date_trunc('minute', started_at)`, half-open windows);
+- p99 = x_(ceil(0.99n)) with zeros included;
+- the top-10 ranking and its tie-break;
+- cap exclusion (not clipping);
+- tiered account order;
+- seeds and the convergence criterion and its exceptions;
+- Gate D thresholds;
+- Step 8 post hoc metrics;
+- the Step 9 engine placement.
+
+Findings, highest capacity relevance first:
+
+1. **Capacity formula (assumptions.md, paragraph after the main table).** It reads "Use replica-level sustainable capacity and round up to whole replicas. Compare real capacity minus mean shifted capacity." The Step 7 handoff row requires a joint per-minute (input, output) statistic computed before summarizing. The two are compatible only if replica need is computed per minute per draw from joint vectors, then summarized per draw (exceedance quantile), then averaged across draws. The paragraph does not specify the order of rounding, quantile and mean, and different orders give different capacity estimates. The paragraph carries no date, source or approval record, and none is inferred here. **Must be resolved and approved before capacity modeling.**
+2. **Exceedance sensitivities 0.1% and 5% (register row "Exceedance target").** These were never implemented. Every rotation output reports p99 and max only; p5/p95 appear only as across-draw summaries, not as minute-level exceedance quantiles. The saved joint vectors would permit them later, but that would be new analysis needing approval.
+3. **Hardware, throughput, cost, power and annualization rows are still "Pending".** No capacity number can be produced until they are chosen and approved.
+4. **Stale rows, left in place and annotated:**
+   - "Input/output/cache … output-only exploratory analysis first": every step analysed input and output jointly; input is primary for ranking.
+   - "Random trials 100 initially; record seed later": superseded by the seed and convergence rows; R1 has 200 draws under its own rule.
+   - "Seeds and draws … pilot seeds = seed + 1,000,000 (proposed)": a later row records them as approved (B3b).
+5. **Step 9 convergence wording (corrected by annotation, not rewritten).** "55 of 60 p99 / 44 of 60 maxima" included non-gating missing-token outcomes; the gating counts are 46/48 and 33/48. "796 evaluated / 280 fail" counts every row of `convergence.csv`:
+
+   | Row group | n | not met |
+   |---|---:|---:|
+   | New-experiment outcomes (96 gating, 24 missing-token) | 120 | 21 (17 gating) |
+   | Replica outcomes (validation) | 56 | 20 |
+   | Saved experiments recomputed on draws 0–99 | 224 | 65 |
+   | Coupled new contrasts (hour−day, day−rm, hour−rm) | 172 | 72 |
+   | Coupled saved contrasts | 56 | 22 |
+   | Index-paired contrasts | 168 | 80 |
+
+   The locked gating contrasts (hour−day and day−rm, excluding missing-token) number 94, of which 53 are met: p99 40/47, max 13/47. The gating p99 failures are:
+   - outcomes: W2 within-day offered p99; W3 within-day output p99;
+   - contrasts: W2 hour−day offered; W2 day−rm request and offered; W3 hour−day output; W3 day−rm output, request and offered.
+
+   No token-p99 gating failure occurs outside W3 output, so the conclusions as stated are unchanged.
+6. **Variance-check reporting scope.** "Three of 36 comparisons deviate by about 3 MCSE" refers to input and output only. `variance_check.csv` has 90 comparisons (5 measures × 3 experiments × 6 windows): 8 have |z| > 2 and 4 have |z| > 3. The two not previously reported are W3 random-minute requests (z −3.08) and offered (−3.35). See §3.
+7. **Population-variance convention.** It is recorded in the Step 9 notes only; it is now added to the register. It has no effect on capacity.
+
+**Post hoc decisions (all previously disclosed; listed together here):**
+- the Gate D discontinuity rule (fixed after Gate C daily profiles were seen);
+- the Step 8 burst-indicator ρ̄, between-day share, peak/non-peak ratio and peak-active metrics;
+- the Step 8 W1 one-day exclusion and week top-ten choice;
+- the Step 9 validator marginal rule (changed after a synthetic test, before empirical runs);
+- the Step 9 engine-placement deviation from the proposal;
+- including the matched 163,840 sensitivity in Gate D runs.
+
+The regime boundary 11:29 was data-derived from B2 diagnostics before any B3 outcome.
+
+### 3. R2 W3 analytic-vs-empirical variance review (existing `variance_check.csv` only)
+
+Checks performed:
+- **Definitions.** Real variance is identical across the three experiments in every window × measure.
+- **Formula.** expected = real − within-block net covariance holds to 0 absolute error.
+- **Random-minute identity.** Expected = Σ account variances (block width 20,160) holds to a relative error of 8 × 10⁻¹⁵.
+- **Block widths.** They are correct (60 / 1,440 / 20,160).
+- **Normalization.** Population variance is used for all quantities.
+- **Scenario matching.** The replica is bit-identical to the saved random-minute draws.
+
+No definitional, normalization, scenario-matching or arithmetic error was found.
+
+One reporting refinement:
+- **Random-minute deviation.** W3's random-minute deviation is negative in all five measures: input −2.23, output −2.98, requests −3.08, offered −3.35, missing −2.10. All five measures are moved by the same 100 permutation sets, so this is one correlated draw-set fluctuation, not five independent deviations.
+- **Within-day deviation.** The W3 within-day deviation is confined to input (+3.16). Output, requests and offered are |z| ≤ 0.8.
+
+With correlated measures, 90 comparisons, and the R1 case explained by heavy tails, chance remains plausible but is not established. **Status: unresolved.** It is not investigated further, because that would require additional draws. It does not bear on p99 results, since the identity is only an implementation check.
+
+### 4. Does any finding undermine an existing empirical conclusion?
+
+No:
+- The 1,000 → 800 correction changes a total, not any checked file or estimate.
+- The convergence recount leaves every stated failure and conclusion intact.
+- The variance discrepancy concerns an implementation check that was otherwise exact.
+
+The capacity-formula ambiguity and the unimplemented exceedance sensitivities do not affect existing results. Both must be settled before capacity modeling.
