@@ -4122,3 +4122,312 @@ There is no densification and no per-account-hour offset table, and only the agg
   3. coupled offsets (recommended) or an independent stream;
   4. the random-minute replica as an in-run reproduction control (recommended);
   5. adding R1 offered and missing-token companions (recommended).
+
+## Step 9 results: temporal-scale sensitivity — within-hour and within-day circular rotation (December 6, 2026; approved, executed, independently validated; awaiting review before capacity modeling)
+
+**Status.** All six 14-day windows were run with exactly 100 draws each (indices 0–99). Each run passed independent validation (24 checks per window, no failures). No window was extended. Every earlier artifact is unchanged; the saved runs were only read.
+
+**Accepted Step 8 review findings carried forward.** Step 8 was accepted; its four post hoc metrics are exploratory (see the Step 8 review addendum above). The interpretive rule "a variance decomposition is not a p99 decomposition" is applied below.
+
+### Locked methodology and configuration
+
+- **Locked configuration:** `configs/step_9_temporal_scale_locked.json`, sha256 `ba10af6bd7a0b2212829fa3b65e37ef65361805d505b727622b7817d473c19d4`, written before any draw.
+  - Engine fingerprint `38555ba67b64…`. The expanded-engine fingerprint `7fd8bbb44a82…` is unchanged.
+  - The launcher (`0020b2c1ce60…`) and `src/temporal_scale_rotation.py` (`45b9563c4df7…`) are hashed in the lock and were not edited afterwards.
+  - The lock's `draw_indices: [0, 99]` gives the inclusive first and last index; `draws_per_window` is 100.
+- **Counterfactuals.** n = 20,160 minutes. One offset per account per draw, reused in every block. The whole account-minute row moves with one index: request count, input tokens, output tokens, offered request count and jointly-missing-token request count.
+  - **Within-hour (primary):** 60H + u ↦ 60H + ((u + b_a) mod 60). Aggregate and account hourly totals are preserved exactly, so the aggregate hourly series is identical to real in every draw.
+  - **Within-day (secondary):** 1440d + t ↦ 1440d + ((t + o_a) mod 1440). Daily totals are preserved; hourly totals and time-of-day alignment are not.
+  - **Random-minute replica (validation only, not new evidence):** the existing mapping (m + whole_day_a + o_a) mod n.
+- **Blocks:** half-open, [60k, 60(k+1)) and [1440k, 1440(k+1)), from the normalized-midnight window start. The midnight and clock-hour boundaries are arbitrary. No boundary-phase sensitivity was run.
+
+| Window | Start (incl.) – end (excl.) | Master seed | Saved run reused | Account order (saved digest, count, scope) |
+|---|---|---:|---|---|
+| R1 | 1970-01-29 – 1970-02-12 | 42 | `outputs/step_3_runs/full_100_seed42_20261206` (200 draws) | `2e558ae20c20…`, 63,883, primary tier (round-1 ascending primary order) |
+| R2 W1 | 1970-03-21 – 1970-04-04 (transition day 03-31) | 5201 | `outputs/step_5_round2_b3/w1_research_20261206` | `fadb69107638…`, 130,118, full tiered |
+| R2 W2 | 1970-04-04 – 1970-04-18 | 5202 | `outputs/step_5_round2_b3/w2_research_20261206` | `6899f6c23eb7…`, 11,470, full tiered |
+| R2 W3 | 1970-04-18 – 1970-05-02 | 5203 | `outputs/step_5_round2_b3/w3_research_20261206` | `b07fc85b10ad…`, 12,295, full tiered |
+| R3 | 1970-06-21 – 1970-07-05 | 5301 | `outputs/step_6_gate_d/randomization/r3_seed5301` | `043ad73db042…`, 15,808, full tiered |
+| R4 | 1970-09-20 – 1970-10-04 | 5401 | `outputs/step_6_gate_d/randomization/r4_seed5401` | `a21c5a60e9ab…`, 14,939, full tiered |
+
+The full 42-day R2 window was not used. Accounts were never matched across rehash rounds.
+
+**Offset coupling and pairing definitions.**
+- o_a comes from the existing named stream `within_day` of the saved run: Uniform{0..1439}, `random.Random` seeded with SHA-256(master|draw|"within_day"), consumed once per account in the saved account order.
+- b_a = o_a mod 60, which is exactly Uniform{0..59}. The replica also consumes the existing `whole_day` stream.
+- Seeds were checked against the saved run identities (no placeholders), and the account-order digests matched before execution.
+- **Coupled (common random numbers):** within-hour vs within-day (in-run), within-day vs saved random-minute, and within-hour vs saved random-minute (same o_a, saved draws 0–99).
+- **Index-paired only:** contrasts against saved whole-day (independent `whole_day` stream) and within-week (`first_half`/`second_half` streams). They share a draw index, not random numbers.
+- **Saved coupled contrast:** random-minute − whole-day (shared whole-day offset).
+- Observed correlations of the paired p99s are small (|r| ≤ 0.30) even for the new coupled contrasts (the saved random-minute − whole-day pairs reach 0.29–0.90). The coupling therefore buys little variance reduction, and the contrasts are reported with paired MCSE (independent-sample MCSE is in `contrasts.csv`).
+
+**R1 compatibility.**
+- R1 runs on the expanded engine with the Step 2 primary, sensitivity-163840 and offered derivatives; their checksums are verified against the Step 2 run record.
+- The tier-0 (primary) order digest equals the saved R1 ascending-primary digest. The offered-only accounts are appended after the primary tier and do not change any primary offset: R1 has 64,007 offered accounts, against 63,883 primary.
+- The real R1 vectors equal the saved R1 real vectors on the three saved fields. The replica equals the saved R1 random-minute vectors on all three fields for all 100 draws.
+- Matched comparisons use the first 100 saved R1 draws. The accepted 200-draw R1 estimates are reported separately and are unchanged: whole-day input/output p99 reduction 19.72/20.61%, random-minute 23.40/21.20%, within-week 11.51/8.36%, top-10 fixed 19.45/20.61%. On the first 100 draws the whole-day value is 19.7/20.7%.
+
+**Companion-field availability.**
+
+| Field | R1 saved experiments | R1 Step 9 experiments | R2 W1–W3, R3, R4 |
+|---|---|---|---|
+| request count, input, output | original saved | new | original saved / new |
+| offered requests, jointly-missing-token requests | unavailable | **newly recovered** from the Step 2 offered derivative (exact totals 103,445,671 offered and 4,618,643 missing, equal to the documented values) | original saved / new |
+
+### Validation
+
+- **Synthetic tests:** `tests/test_temporal_scale_rotation.py` has 22 tests, all passing. They cover:
+  - hand-checked mappings and half-open boundaries, and a SQL vs numpy bijection check per transform;
+  - layout rejection and offset determinism, range and uniformity (chi-square over 120,000 pooled offsets);
+  - equality with the round-1 and expanded-engine streams, and equality of the independent validator's offsets;
+  - saved-reference acceptance and rejection (seed, primary-tier vs full scope);
+  - hourly, daily and total conservation and per-account joint movement with no collisions;
+  - lag-60/lag-1440 preservation and adjacency broken only at the rotated seam;
+  - zero and sparse minutes, and the regime window;
+  - expected-variance identities by exhaustive enumeration and sparse vs dense within-block variance;
+  - exact p99 x_(19959);
+  - tamper rejection (a cross-hour swap that leaves p99, max and totals unchanged is caught by the hourly invariant);
+  - durable checkpoints, batched and reordered resumption with byte-identical draws, refusal of an incompatible seed;
+  - end-to-end independent validation, including detection of a wrong saved run;
+  - launcher seeds and windows.
+- **Full regression suite:** 254 passed before execution (232 earlier tests + 22 new). It was re-run after the analysis, not concurrently with the empirical runs.
+- **Pre-execution compatibility checks** (`outputs/step_9_temporal_scale/prechecks/`): all six passed. Real vectors and the replica's draws 0 and 99 equal the saved vectors on every common field, and the R1 companion totals equal the documented values.
+- **Independent validation** (`src/temporal_scale_validation.py`; `runs/<window>/independent_validation.json`). For every window, 24 checks:
+  - identity, seed, window, experiments and source checksums;
+  - runner checkpoint verification;
+  - an independent SQL account order (equal to the identity and the saved digest);
+  - an independent SQL reference grid (equal to the real vector, the saved real vector, the identity's hourly and daily invariants, and the derivative totals);
+  - offsets regenerated with `hashlib` + `random.Random`, equal to the engine's;
+  - pooled marginals: |z| ≤ 2.34 for within-day, ≤ 1.24 for within-hour;
+  - per draw for all 100 draws: group coverage, draw index, complete grids, numpy p99/max/totals equal to the stored statistics, period totals, nonnegativity, within-hour hourly totals, daily totals, exact weekly slices, and replica equality with the saved random-minute vectors;
+  - independent SQL rotations of draws 0 and 99 for all three experiments, equal to the stored vectors;
+  - byte-identical reruns of draws 0 and 99 in a separate directory.
+  - One validator rule was changed before any run: the pooled-marginal criterion originally required every offset value to occur, which is meaningless with few synthetic accounts. It is now a chi-square |z| < 6 bound, applied when the expected count per value is ≥ 50. This was found in the synthetic test, not in empirical results.
+- **Analysis correction:** the replica-vs-saved statistic assertion in the analysis script initially failed for R2 W2. The cause was NaN transition-day fields in windows without a regime, which `np.array_equal` treats as unequal. It was fixed with `equal_nan=True`; all values are equal.
+- **Implementation deviation from the proposal (disclosed):** the transforms were added in a new module, `src/temporal_scale_rotation.py`, not in `src/expanded_rotation.py`, and the coupled gating contrasts are evaluated in the analysis script, not in `src/b3_convergence.py`. Both changes keep every earlier fingerprint and the convergence code unchanged. The criterion itself is unchanged.
+
+### Execution resources (sequential, AC power, 1 DuckDB thread, 2 GB DuckDB memory limit, 30 GB temp cap)
+
+| Window | Run (100 draws) | Validation | Peak RSS (run) | Run directory |
+|---|---:|---:|---:|---:|
+| R1 | 662 s | 63 s | 2.23 GB | 151 MB |
+| R2 W1 | 913 s | 85 s | 2.18 GB | 158 MB |
+| R2 W2 | 188 s | 20 s | 0.89 GB | 149 MB |
+| R2 W3 | 193 s | 21 s | 0.84 GB | 149 MB |
+| R3 | 210 s | 22 s | 0.98 GB | 140 MB |
+| R4 | 165 s | 18 s | 0.88 GB | 130 MB |
+
+- **Totals:** 39 min of run time against the 32-min planning estimate; R1 and W1 were slower than projected, which was not material. 878 MB of storage in total (about 1.5 MB per draw; the proposal said ≤ 0.8 GB, the difference being the retained real and companion vectors and the reproduction directories).
+- **Events:** no swap growth stop, no resource review, no rejected or quarantined draw. Each run logged 100 `draw_completed` events and one `run_completed`.
+- **Analysis:** 325 s, peak RSS 3.1 GB (the sparse variance identities scan the derivatives once per measure and block width).
+
+**Artifacts (Git-excluded, `outputs/step_9_temporal_scale/`).**
+- `runs/<window>_seed<seed>/` (RUN_COMPLETE sha256: R1 `e1195ef15ae7…`, W1 `18ab63ac31c8…`, W2 `f89048be8e5f…`, W3 `c647f2469b4c…`, R3 `57bdfc75b30d…`, R4 `4941bd9943d2…`);
+- `prechecks/`, `logs/`;
+- `analysis/`: `summary.csv`, `contrasts.csv`, `convergence.csv`, `variance_check.csv`, `r1_saved_200_draws.csv`, `tables.md`, `fig_step9_p99_reduction.png`, `fig_step9_contrasts.png`, and `analysis_manifest.json` (input and output checksums).
+- Code: `scripts/run_step_9_temporal_scale.py` (describe/lock/precheck/run/status/validate) and `scripts/analyze_step_9_temporal_scale.py`.
+
+### Full-window p99 reduction relative to real (% of real p99; mean of draws 0–99; [5th, 95th percentile of draws])
+
+Exact p99 = x_(19959) of 20,160 minutes, zeros included. Reduction = (real − mean randomized)/real. A positive value means the randomized p99 is below real; a negative value means it is above.
+
+| Input tokens | R1 | R2 W1 | R2 W2 | R2 W3 | R3 | R4 |
+|---|---:|---:|---:|---:|---:|---:|
+| whole-day (saved) | 19.7 [19.2, 20.1] | 7.7 [6.3, 8.5] | −2.2 [−3.8, −0.2] | −1.6 [−3.8, 0.7] | 3.4 [2.6, 3.9] | 5.9 [5.3, 6.4] |
+| within-week (saved) | 11.5 [11.0, 11.9] | 7.9 [7.7, 8.1] | 0.3 [−0.7, 1.1] | −0.9 [−3.6, 1.1] | 3.6 [3.0, 4.0] | 3.0 [2.5, 3.4] |
+| random-minute (saved) | 23.4 [23.0, 23.8] | 8.5 [7.1, 9.4] | −1.5 [−3.6, 1.4] | −0.6 [−3.5, 2.0] | 10.7 [9.9, 11.4] | 14.2 [13.8, 14.7] |
+| **within-day (new)** | 7.0 [6.8, 7.3] | 2.1 [1.7, 2.4] | 0.6 [−0.1, 1.3] | −0.5 [−2.0, 0.7] | 8.5 [7.9, 9.1] | 12.5 [12.1, 12.8] |
+| **within-hour (new)** | 1.6 [1.5, 1.7] | −0.2 [−0.3, −0.1] | 0.0 [−0.1, 0.2] | −0.4 [−0.6, −0.2] | 0.1 [−0.2, 0.3] | −0.4 [−0.6, −0.0] |
+| top-10 fixed (context) | 19.5 [19.0, 19.9] | 8.1 [7.6, 8.8] | −0.6 [−1.0, −0.2] | 0.7 [0.2, 1.1] | 3.2 [2.5, 3.7] | 5.7 [5.0, 6.2] |
+
+| Output tokens | R1 | R2 W1 | R2 W2 | R2 W3 | R3 | R4 |
+|---|---:|---:|---:|---:|---:|---:|
+| whole-day | 20.7 [18.2, 22.5] | 3.5 [2.8, 4.2] | −4.0 [−7.1, −1.0] | −3.0 [−7.9, 0.2] | 1.5 [0.4, 2.3] | 5.6 [4.8, 6.0] |
+| within-week | 8.4 [6.6, 9.7] | 9.0 [8.6, 9.4] | −1.3 [−3.4, 0.0] | −1.7 [−6.2, 2.2] | 1.6 [0.7, 2.1] | 2.9 [2.3, 3.2] |
+| random-minute | 21.2 [19.2, 22.8] | 3.4 [2.7, 3.9] | −3.7 [−6.2, −0.7] | −3.0 [−8.1, 0.5] | 6.3 [4.9, 7.6] | 11.3 [10.4, 12.0] |
+| **within-day** | 5.9 [5.0, 6.6] | 1.9 [1.6, 2.1] | 0.4 [−0.4, 1.0] | −2.8 [−6.6, 1.4] | 4.9 [3.5, 5.8] | 10.0 [9.5, 10.4] |
+| **within-hour** | 0.4 [0.2, 0.5] | −0.1 [−0.3, −0.0] | 0.1 [−0.0, 0.2] | −1.3 [−2.4, −0.2] | −0.1 [−0.3, 0.1] | −0.0 [−0.3, 0.2] |
+| top-10 fixed | 20.6 [18.1, 22.5] | 3.5 [2.9, 4.0] | −0.6 [−1.0, −0.2] | −1.3 [−2.1, −0.6] | 1.1 [0.2, 1.8] | 5.4 [4.7, 6.1] |
+
+**New experiments in demand units** (input / output p99, tokens per minute; MCSE of the mean; fraction of draws ≥ real):
+
+| Window | Real p99 (in / out) | Within-hour mean − real (MCSE); frac ≥ real | Within-day mean − real (MCSE); frac ≥ real |
+|---|---|---|---|
+| R1 | 50,806,817 / 2,859,731 | −805,671 (4,084); 0.00 / −11,235 (301); 0.00 | −3,575,835 (7,281); 0.00 / −168,266 (1,442); 0.00 |
+| R2 W1 | 63,315,683 / 2,118,478 | +105,235 (3,600); 1.00 / +3,051 (144); 0.99 | −1,331,214 (12,206); 0.00 / −40,621 (381); 0.00 |
+| R2 W2 | 34,498,527 / 1,217,415 | −15,106 (2,571); 0.26 / −982 (90); 0.17 | −194,693 (15,284); 0.12 / −5,227 (467); 0.12 |
+| R2 W3 | 29,303,717 / 1,450,041 | +124,242 (3,980); 1.00 / +18,314 (1,009); 0.97 | +146,213 (26,062); 0.71 / +40,005 (3,857); 0.82 |
+| R3 | 15,939,230 / 527,251 | −14,160 (2,475); 0.28 / +551 (61); 0.78 | −1,359,854 (5,856); 0.00 / −25,677 (368); 0.00 |
+| R4 | 10,057,404 / 314,152 | +35,606 (1,756); 0.97 / +52 (42); 0.53 | −1,255,418 (2,334); 0.00 / −31,400 (86); 0.00 |
+
+- **Real excess over the mean randomized p99** ((real − mean)/mean) for the new experiments: within-hour, input R1 1.61%, W1 −0.17%, W2 0.04%, W3 −0.42%, R3 0.09%, R4 −0.35%; within-day, input R1 7.57%, W1 2.15%, W2 0.57%, W3 −0.50%, R3 9.33%, R4 14.26%. Output values are in `summary.csv`.
+- The percentiles are of the randomized draws. They are not confidence intervals, and fractions of draws ≥ real are not p-values.
+
+**Weekly halves (non-gating; input / output p99 reduction %, week 1 | week 2).**
+- Within-hour: R1 −0.09 / 0.59 | 2.40 / 0.12; W1 −0.12 / −0.10 | 0.07 / 0.36; W2 −0.07 / −0.01 | −0.21 / −0.07; W3 −0.01 / −1.43 | −0.71 / −1.32; R3 0.14 / 0.02 | −0.24 / −0.25; R4 −0.61 / −0.11 | −0.52 / −0.46.
+- Within-day: R1 4.75 / 1.82 | 8.06 / 5.97; W1 2.21 / 2.22 | 3.02 / 2.52; W2 0.09 / 0.33 | −0.12 / −0.60; W3 4.26 / −3.13 | −1.75 / −2.89; R3 7.77 / 5.81 | 8.61 / 4.05; R4 6.73 / 4.95 | 13.92 / 11.61.
+- R1's within-hour input effect is concentrated in week 2.
+
+### Maximum-demand outcomes (reported separately; full-window max reduction % of real, mean of draws [p5, p95])
+
+| Input max | R1 | R2 W1 | R2 W2 | R2 W3 | R3 | R4 |
+|---|---:|---:|---:|---:|---:|---:|
+| whole-day | 21.7 [19.7, 23.4] | 5.9 [−3.2, 8.6] | −1.7 [−5.6, 2.3] | −2.4 [−8.7, 3.1] | −1.5 [−7.6, 4.3] | 4.8 [2.4, 7.3] |
+| random-minute | 25.4 [23.6, 26.7] | 7.1 [−3.4, 9.8] | −1.4 [−5.1, 3.6] | −2.3 [−9.4, 3.7] | 3.0 [−3.0, 7.7] | 13.4 [10.5, 15.6] |
+| within-day | 9.9 [7.5, 11.6] | 2.2 [0.0, 3.5] | 1.1 [−2.1, 3.7] | −4.7 [−12.5, 0.5] | 2.9 [−1.0, 6.6] | 11.8 [8.7, 14.4] |
+| within-hour | 3.2 [1.1, 5.0] | −0.1 [−1.5, 0.9] | 1.8 [0.0, 3.4] | −5.9 [−8.7, −3.2] | −4.1 [−9.2, 0.5] | −3.1 [−5.9, −1.1] |
+
+| Output max | R1 | R2 W1 | R2 W2 | R2 W3 | R3 | R4 |
+|---|---:|---:|---:|---:|---:|---:|
+| whole-day | 21.9 [18.1, 24.8] | 1.6 [−0.0, 3.0] | −0.1 [−5.5, 2.8] | 0.6 [−1.4, 2.5] | −5.7 [−9.2, −2.1] | 2.4 [−7.8, 6.1] |
+| random-minute | 22.1 [18.6, 24.8] | 3.0 [1.5, 4.3] | −0.1 [−3.6, 2.3] | 0.3 [−3.2, 2.4] | −10.9 [−16.7, −6.6] | −1.0 [−5.5, 3.4] |
+| within-day | 7.5 [4.4, 9.8] | 3.7 [1.3, 5.5] | −0.7 [−3.0, 1.4] | −1.2 [−6.1, 1.4] | −7.6 [−11.5, −4.0] | 4.2 [−0.4, 7.4] |
+| within-hour | −1.0 [−3.2, 1.0] | 0.8 [−0.8, 2.2] | −1.0 [−2.8, 0.8] | −0.1 [−2.0, 1.3] | −3.6 [−7.0, −0.4] | −1.3 [−3.4, 0.3] |
+
+Within-week rows are in `tables.md`. Maxima are single-minute statistics. They are wide across draws and often fail the precision criterion, so they are reported but carry less weight.
+
+### Companion measures (full-window p99 reduction %, mean of draws 0–99)
+
+| Measure | Experiment | R1 | R2 W1 | R2 W2 | R2 W3 | R3 | R4 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| requests | whole-day / random-minute | 22.2 / 23.8 | 30.2 / 33.2 | −3.9 / −4.1 | −0.4 / −0.3 | 0.6 / 5.8 | 6.4 / 12.0 |
+| requests | within-day / within-hour | 5.1 / 2.2 | 23.9 / 0.2 | −1.5 / 0.1 | −0.8 / −0.4 | 6.0 / −0.0 | 10.3 / 0.2 |
+| offered requests | whole-day / random-minute | n/a / n/a | 53.0 / 61.0 | −3.9 / −3.9 | 1.9 / 2.0 | 1.9 / 7.7 | 6.5 / 11.8 |
+| offered requests | within-day / within-hour | 7.7 / 3.2 (recovered) | 44.1 / 9.4 | −3.6 / −0.1 | 0.9 / 1.2 | 8.2 / 1.3 | 10.4 / 0.3 |
+| missing-token requests | within-day / within-hour | 53.7 / 19.9 (recovered) | 70.6 / 14.1 | 9.2 / 1.5 | 23.3 / 8.3 | 43.1 / 36.0 | 42.6 / −17.5 |
+
+- Missing-token p99 values are small integer counts (Step 7 §9). Their percentages are coarse, and several fail precision.
+- W1's offered and request series (offered p99 within-hour 9.4%, within-day 44.1%) respond far more than its tokens. This was not examined further.
+
+### Paired contrasts (full-window p99; mean of per-draw A − B, in percentage points of real p99; paired MCSE in pp)
+
+A − B > 0 means A's randomized p99 is higher, so B gives the larger reduction. These are differences of p99 levels expressed in points of real p99, not relative changes.
+
+| Window | within-hour − within-day (coupled) | within-day − random-minute (coupled) | within-hour − random-minute (coupled) | within-day − whole-day (index-paired) | within-day − within-week (index-paired) |
+|---|---|---|---|---|---|
+| R1 (first 100 saved) | in 5.45 (0.02); out 5.49 (0.05) | 16.38 (0.03); 15.36 (0.15) | 21.83 (0.03); 20.85 (0.14) | 12.69 (0.03); 14.77 (0.16) | 4.47 (0.03); 2.54 (0.12) |
+| R2 W1 | 2.27 (0.02); 2.06 (0.02) | 6.37 (0.08); 1.45 (0.05) | 8.63 (0.08); 3.51 (0.04) | 5.56 (0.07); 1.57 (0.05) | 5.84 (0.02); 7.10 (0.03) |
+| R2 W2 | 0.52 (0.04); 0.35 (0.04) | −2.07 (0.17); −4.13 (0.20) | −1.55 (0.16); −3.78 (0.19) | −2.78 (0.13); −4.45 (0.20) | −0.28 (0.08); −1.77 (0.10) |
+| R2 W3 | −0.07 (0.09); −1.50 (0.28)† | −0.08 (0.19); −0.20 (0.37)† | −0.16 (0.17); −1.70 (0.30)† | −1.15 (0.17); −0.29 (0.37)† | −0.40 (0.18); 1.09 (0.39)† |
+| R3 | 8.44 (0.04); 4.97 (0.07) | 2.17 (0.05); 1.47 (0.07) | 10.61 (0.05); 6.45 (0.08) | −5.14 (0.05); −3.38 (0.09) | −4.96 (0.05); −3.31 (0.08) |
+| R4 | 12.84 (0.03); 10.01 (0.03) | 1.75 (0.03); 1.28 (0.06) | 14.59 (0.03); 11.29 (0.05) | −6.59 (0.04); −4.43 (0.04) | −9.47 (0.04); −7.07 (0.04) |
+
+† The output contrast fails the precision criterion (see Convergence). Within-hour − whole-day (index-paired), input/output: R1 18.14/20.26, W1 7.83/3.63, W2 −2.26/−4.10, W3 −1.22/−1.78, R3 3.30/1.59, R4 6.25/5.58. The saved random-minute − whole-day coupled contrasts reproduce Step 7 exactly on the first 100 draws: R1 −3.69/−0.59, R3 −7.31/−4.86, R4 −8.35/−5.71.
+
+### Analytic expected variance vs empirical mean randomized variance (implementation check)
+
+- **Identity.** E[Var(S_rot)] = Var(S) − (Var_within(S) − Σ_a Var_within(x_a)), with blocks of 60 (within-hour), 1440 (within-day) or n (random-minute, giving Σ_a Var_a).
+- **Assumptions it needs, all verified:**
+  - independent uniform circular phases per account: offsets come from one Mersenne-Twister stream per draw, the pooled marginals are uniform, and each account has one offset;
+  - each account's series rotated as a unit within its blocks: verified exactly per draw by the hourly and daily invariants and by independent rotations.
+- Account within-block variances were computed from the sparse derivatives (no densification). Population variances are used throughout.
+
+| Expected / empirical aggregate variance reduction (% of real variance), input · output | R1 | R2 W1 | R2 W2 | R2 W3 | R3 | R4 |
+|---|---|---|---|---|---|---|
+| within-hour | 5.76/5.76 · 3.75/3.74 | 2.16/2.16 · 2.83/2.83 | 3.82/3.80 · 4.13/4.11 | 13.12/13.11 · 4.49/4.49 | 5.40/5.41 · 6.13/6.12 | 4.41/4.40 · 8.87/8.86 |
+| within-day | 27.72/27.73 · 16.84/16.84 | 11.38/11.37 · 12.56/12.56 | 8.55/8.82 · 5.54/5.73 | 45.29/44.67 · 15.72/15.57 | 64.20/64.18 · 58.87/58.98 | 72.63/72.62 · 72.68/72.71 |
+| random-minute replica | 96.90/96.99 · 95.13/95.28 | 87.82/87.89 · 80.54/80.53 | −13.28/−13.04 · −25.87/−26.03 | 39.99/41.20 · 19.98/21.68 | 75.24/75.25 · 69.13/69.29 | 83.20/83.22 · 84.93/85.01 |
+
+- **Agreement.**
+  - Outside R2 W3, every expected value agrees with the empirical mean to within 0.27 pp of real variance. In R2 W3 the gaps are 0.62 pp (within-day input), 1.21 pp (random-minute input) and 1.70 pp (random-minute output).
+  - All twelve within-hour comparisons have |z| ≤ 1.7 MCSE.
+  - The proposal's expected values (A: R1 −5.8/−3.8, R3 −5.4/−6.1, R4 −4.4/−8.9; B: R3 −64.2/−58.9, R4 −72.6/−72.7, and the others) are reproduced exactly. Exact real variance, expected and empirical variances, MCSE, absolute and relative differences are in `variance_check.csv`.
+- **Unresolved minor discrepancies.** Three of 36 comparisons deviate by about 3 MCSE: R1 random-minute input (z −3.49), W3 within-day input (+3.16) and W3 random-minute output (−2.98).
+  - The R1 case is consistent with a heavy-tailed per-draw variance distribution (skewness 1.45, excess kurtosis 4.1). On the saved R1 draws 100–199, which are disjoint from these 100, the deviation is z −0.63.
+  - The W3 per-draw variances are not skewed. W3's variance is driven by the relative phases of 2–3 dominant accounts. The deviations are 1.1–2.1% of the expected value (0.6–1.7 pp of real variance); W3's random-minute input gap (2.0% of expected, z −2.23) is of the same kind.
+  - Not an implementation error: the identities are verified by exhaustive enumeration in the synthetic tests, and the rotations are independently reproduced. They are most plausibly Monte Carlo variability that MCSE understates for few-account windows.
+  - Not investigated further: that would need additional draws, which are not authorized.
+- **Not a p99 prediction.** As required, these variance expectations were not used to tune, interpret or redesign the experiment.
+
+### Convergence (unchanged prospective criterion: stability |mean₁₀₀ − mean₇₅| ≤ 1% of real; MCSE ≤ 0.2% of real; checkpoints 25/50/75/100 in `convergence.csv`)
+
+- **New experiments:** 55 of 60 full-window p99 outcomes meet the criterion, and 44 of 60 maxima.
+- **Every stability check passed;** all failures are precision failures.
+- **Token p99:** every input and output p99 outcome of both new experiments meets the criterion in R1, R2 W1, R2 W2, R3 and R4. So do all their coupled and index-paired contrasts. The one exception, discussed next, is in R2 W3.
+- **Important p99 precision failure: R2 W3 within-day output p99.**
+  - MCSE 3,857 tokens = 0.27% of real, against a 0.20% limit (1.33× the limit).
+  - Its contrasts fail too: within-hour − within-day 1.39×, within-day − random-minute 1.85×, within-hour − random-minute 1.48×, within-day − whole-day 1.84×, within-day − within-week 1.95×.
+  - Recommended targeted draws: 200 for the outcome, and 200–400 for the contrasts.
+  - The saved W3 output p99 outcomes (whole-day, within-week, random-minute) already fail precision; their extension remains deferred, as decided earlier.
+- **Other p99 failures** are companion counts:
+  - W2 offered and missing-token p99 of within-day and its contrasts: 1.2–2.6× the limit, recommended 150–700 draws;
+  - W3 request, offered and missing contrasts: 1.0–1.4×;
+  - R4 missing-token p99: 1.2–4.4×, recommended up to 1,900.
+- **Maxima failures:** 1.0–6.0× the limit, broadly across windows. The largest is W3 within-hour offered-request max at 5.6× (recommended 3,150 draws).
+- No window was extended; any targeted extension needs approval. In total, 796 outcomes and contrasts were evaluated (including saved experiments recomputed on draws 0–99); 280 fail, all on precision.
+
+### Central research questions
+
+1. **Does R1 retain a substantial input or output p99 reduction when every account's hourly workload is preserved?** No; it retains a small but clearly resolved one.
+   - Within-hour rotation lowers R1's input p99 by 1.59% (MCSE 0.008 pp; every draw below real) and output p99 by 0.39% (every draw below real).
+   - For comparison, whole-day lowers them by 19.7% and 20.7% on the same draw indices.
+   - R1's input max falls 3.2%; output max changes −1.0% (an increase).
+   - The within-hour effect is concentrated in week 2: input 2.40%, against −0.09% in week 1.
+   - Since the aggregate hourly series is identical to real in every within-hour draw, the remaining reduction comes only from sub-hourly cross-account phase alignment, within hours, with the hourly totals given.
+2. **Does the within-hour contrast distinguish R1 from R3 and R4 despite similar expected variance reductions?** Yes, descriptively.
+   - The expected and realized input-variance reductions are nearly equal: 5.8% R1, 5.4% R3, 4.4% R4.
+   - The input p99 responses differ: R1 1.59%, R3 0.09% (28% of draws ≥ real) and R4 −0.35% (97% of draws ≥ real, so the rotation slightly raises p99).
+   - Output: R1 0.39% vs −0.10% / −0.02%.
+   - The differences are many times their MCSE, but they are absolute magnitudes of 0.4–2 pp.
+3. **Does within-day produce larger p99 effects than within-hour where common time-of-day patterns are stronger?** Yes.
+   - The coupled within-hour − within-day contrast is 8.44 pp (R3) and 12.84 pp (R4) for input, and 4.97 / 10.01 pp for output. In R1, which has the weakest daily rhythm of the diverse windows (Step 8), it is 5.45 / 5.49 pp; in W1 2.27 / 2.06 pp.
+   - Within-day comes close to random-minute in R3 and R4: the coupled within-day − random-minute contrast is 2.17 and 1.75 pp for input. In R1 it is 16.38 pp.
+   - Within-day rotation also reduces R3's and R4's p99 more than whole-day rotation does (the index-paired within-day − whole-day contrast is −5.14 and −6.59 pp). Whole-day preserves the time-of-day profile; within-day does not.
+   - Within-day removes 59–73% of R3/R4 aggregate variance, so this counterfactual mostly reflects the shared daily rhythm. It does not isolate short-timescale synchronization.
+4. **How do R2 W2 and W3 respond?** Near zero or adverse at both new scales.
+   - **W2:** within-hour 0.04% / 0.08%; within-day 0.56% / 0.43%. Both lie inside the draw spread around real (12–26% of draws ≥ real).
+   - **W3:** within-hour −0.42% / −1.26%, with p99 raised in 100% / 97% of draws; within-day −0.50% / −2.76% (output not converged).
+   - W3 is again a case where aggregate variance falls (13.1% within-hour, 45% within-day) while p99 rises. Per-draw variation is driven by a few dominant accounts' phases.
+5. **Does R2 W1 stay sensitive to longer-timescale structure when daily and hourly account totals are preserved?** The evidence is mixed but leans yes.
+   - With hourly totals preserved, W1's p99 is unchanged to slightly higher: −0.17% / −0.14%.
+   - With only daily totals preserved, it falls 2.10% / 1.92%. That is far less than whole-day (7.7% / 3.5%), within-week (7.9% / 9.0%) or random-minute (8.5% / 3.4%), all of which move demand across days.
+   - W1's token p99 is therefore much less sensitive when each account's daily totals are kept (and with them day-scale co-movement and the regime shift) than when demand moves across days. It is insensitive to sub-hour alignment.
+   - W1's request and offered-request p99 behave differently: within-day 23.9% and 44.1%, and within-hour 0.2% and 9.4%.
+6. **Are aggregate variance changes informative about p99 changes under these constraints?** Only weakly, and not reliably.
+   - Within-hour variance reductions are nearly identical across R1/R3/R4, while p99 responses differ in sign.
+   - W3 has the largest within-hour variance reduction (13.1%) and a p99 increase.
+   - For within-day, the diverse windows with larger variance reductions (R3 64%, R4 73%) do show larger p99 reductions than R1 (28%). But the relation is far from proportional, and W3 (45% variance, p99 up) contradicts it.
+   - The analytic identity is accurate as an implementation check. It is not a substitute for the p99 experiment.
+7. **How do the results relate to the Step 8 co-movement diagnostics?**
+   - **Within-hour co-movement (Step 8: R1 ρ̄ about 2.7× R3/R4; net covariance 77% vs 26–27% of within-hour aggregate variance):** consistent. R1 is the only diverse window where breaking within-hour phase alignment lowers p99. But the p99 effect is small: 1.6% input, against R1's whole-day 19.7%.
+   - **Day-scale co-movement (Step 8: between-day variance share 0.70 vs 0.12–0.14; daily ρ̄ about 10×):** consistent. Rotations that preserve daily totals give R1 only 7.0% (within-day) and 1.6% (within-hour), against 19.7–23.4% for rotations that move demand across days. In R3/R4 the gap is reversed (within-day ≥ whole-day).
+   - **Shared daily rhythm in R3/R4 (Step 8: time-of-day adjustment removes 39% / 29% of variance):** consistent with within-day reaching most of the random-minute reduction there.
+   - **W2/W3 (Step 8: negative day-level covariance, 2–3 effective accounts):** consistent with negligible or adverse responses.
+   - **What is not confirmed:** the step from "R1 has distinctive within-hour co-movement" to "within-hour co-movement explains much of R1's p99 alignment effect". The within-hour counterfactual leaves most of R1's alignment sensitivity in place. Step 8's two scales are therefore distinguished, and the day scale is the one associated with the larger p99 response. No additive attribution is implied.
+
+### Interpretation and limitations
+
+- **Not decompositions.** Neither counterfactual is a causal decomposition of the original alignment contrast. No additive attribution to daily, hourly and sub-hourly synchronization is made, and the counterfactuals are not upper or lower bounds. The transformations alter different features of timing, and p99 is nonlinear.
+- **Repeated offsets.** One offset per account is reused in every hour or day. Each account's own recurring pattern is kept and only its phase changes. Lag-60 (within-hour) and lag-1440 (within-day) within-account pairs are preserved exactly, and adjacency is broken only at one circular seam per block. Relationships crossing hour (or day) boundaries are altered. Within-hour rotation does not remove all sub-hourly dependence: accounts with shared recurring minute-of-hour patterns stay aligned with probability 1/60 per pair, and minute-of-hour phases are scrambled rather than removed.
+- **Arbitrary boundaries.** The clock-hour and normalized-midnight boundaries are arbitrary. No boundary-phase sensitivity was run.
+- **Arrival-attributed demand.** Tokens are attributed to request-start minutes. The results concern the temporal alignment of recorded arrival-attributed demand, not simultaneous GPU execution. The reductions are not feasible demand-management interventions or attainable provider savings.
+- **Six windows.** They establish no general statistical relationship or causal mechanism. R2 W1's full window mixes two regimes; W2 and W3 are few-account workloads.
+- **Coupling.** The coupled designs make the experiments dependent within a draw. Contrasts are per-draw paired, and experiments are not pooled as if independent.
+
+### Final empirical narrative
+
+- **Established** (exact or Monte Carlo-resolved, all six windows; draws 0–99):
+  - Under within-hour rotation the aggregate hourly series is exactly real. R1's p99 reduction is 1.6% (input) and 0.4% (output) of real; R2 W1, W2, R3 and R4 are within ±0.5%; W3's p99 rises (reduction −0.4% / −1.3%).
+  - Under within-day rotation, R3 and R4 p99 fall 8.5–12.5% (input), R1 7.0%, W1 2.1%, and W2/W3 change by under 1% (input).
+  - The replica reproduces the saved random-minute draws bit for bit. The analytic variance identities hold to within 0.27 pp of real variance outside R2 W3, and to within 1.7 pp in W3.
+- **Supported descriptively:**
+  - R1's large alignment effect is mostly associated with structure that both new rotations preserve: day membership and day-scale co-movement, plus the within-day ordering that whole-day rotation also keeps. R1 also has a small, distinctive within-hour component that R3 and R4 lack.
+  - In R3 and R4 the larger random-minute effect is associated with the shared time-of-day rhythm, which within-day rotation removes and whole-day rotation keeps.
+  - Variance changes do not predict p99 changes.
+- **Unresolved:**
+  - which features of day-scale co-movement (growth versus other shared day effects) matter for R1;
+  - whether R1's week-2 concentration of the within-hour effect reflects nonstationarity;
+  - W1's divergent request- and offered-count responses;
+  - the W3 output p99 and companion precision failures;
+  - the three ~3-MCSE variance-check deviations;
+  - any generalization beyond these six traces.
+
+### Recommendation for infrastructure-capacity modeling (recommendation only; nothing computed)
+
+- **Treat sub-hourly cross-account alignment as a minor term.** At the hour scale and above it is a small contributor to the p99 of these traces: ≤ 1.6% of p99 in every window, and negative in some. A capacity model that preserves each workload's hourly demand profile would not be materially misstated, at the p99 level, by ignoring finer cross-account phase alignment in these data.
+- **Model the longer timescales explicitly.** The quantities that matter more are day-scale co-movement and growth (R1, R2 W1) and the shared time-of-day rhythm (R3, R4).
+  - Use real (not randomized) hourly or daily aggregate profiles as the planning input.
+  - Treat the randomized counterfactual reductions as sensitivity information, not as attainable smoothing.
+- **Report the concentrated windows separately.** In R2 W2/W3, randomization may raise p99.
+- **Approvals before any extension.** Any targeted extension (R2 W3 output p99 to 200 draws, or companion and maximum outcomes) needs approval. The earlier deferral of B3c and Gate D draws stands.
+- **Stopping here.** I am stopping for review before capacity modeling.

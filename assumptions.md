@@ -217,3 +217,18 @@ Use replica-level sustainable capacity and round up to whole replicas. Compare r
 | Week-level top ten | Each week's own ten largest accounts | Not specified prospectively; assistant decision, accepted on review |
 | Step 9 within-hour / within-day rotations | Proposed only; one circular phase offset per account; coupled via the existing `within_day` stream (b = o mod 60) | Not executed; single-offset design keeps each account's own sub-period pattern; hour/midnight seams; arrival-minute demand, not processing load |
 | Step 9 expected variance | E[ΔVar] equals minus the within-hour (within-day) net covariance, derived from Step 8 identities | Analytic expectation, not a result; says nothing about p99 |
+
+## Step 9 temporal-scale sensitivity (December 6, 2026; executed and validated)
+
+| Item | Decision | Basis / limitation |
+|---|---|---|
+| Windows and draws | R1, R2 W1, R2 W2, R2 W3, R3, R4 (14 days each); exactly 100 draws (0–99); no extension | 42-day R2 window not used; accounts never matched across rounds |
+| Counterfactuals | Within-hour circular (primary) and within-day circular (secondary); one offset per account per draw reused in every block; joint movement of all five measures | Repeated offsets keep lag-60 / lag-1440 within-account pairs and recurring sub-period patterns (phases change); seams at each block wrap; boundaries arbitrary; no boundary-phase sensitivity |
+| Offset coupling | o = saved `within_day` stream; b = o mod 60 (exactly uniform); replica also uses `whole_day` | Coupled contrasts share random numbers with the saved random-minute draws; whole-day and within-week contrasts are index-paired only; observed pair correlations are small |
+| Engine placement | New module `src/temporal_scale_rotation.py` reusing the expanded engine; coupled contrasts evaluated in the analysis script | Deviation from the proposal's file plan, made to keep every earlier fingerprint and `b3_convergence.py` unchanged |
+| R1 compatibility | Expanded engine on the Step 2 derivatives; primary-tier order digest equals the saved R1 digest; offered-only accounts appended | Saved R1 experiments have no companion fields; R1 Step 9 companions are newly recovered; first-100 matched comparisons, 200-draw estimates kept separately |
+| Random-minute replica | Validation only; bit-identical to saved vectors for all 100 draws in all windows | Not counted as new Monte Carlo evidence |
+| Validator marginal rule | Pooled-offset uniformity: chi-square |z| < 6 when expected count per value ≥ 50 | Changed from "all values occur" after a synthetic test, before any empirical run |
+| Expected variance | Exact identity for independent uniform circular block phases; used only as an implementation check | Agrees within 0.27 pp of real variance outside R2 W3 (W3: 0.6–1.7 pp); three of 36 comparisons deviate by about 3 MCSE (heavy tails / few dominant accounts), not investigated (no extra draws authorized) |
+| Convergence | Unchanged criterion; all stability checks pass | W3 within-day output p99 fails precision (1.33×; 200 draws recommended); companion and maximum outcomes often fail precision; no extension made |
+| Interpretation | Descriptive sensitivity of arrival-attributed recorded demand | Not a causal or additive decomposition, not bounds, not interventions or savings, not GPU concurrency; six windows do not generalize |
