@@ -13,8 +13,8 @@ stated counterfactuals and modeling assumptions. Section references (§) are to 
 The original question asked how much additional GPU capacity is associated with accounts' demand coinciding,
 relative to randomized traffic, and what that capacity costs. This memo answers it in **relative workload units**:
 the capacity a fixed fleet would need so that fewer than 1% of minutes exceed it. It gives **no calibrated** absolute
-GPU, dollar or MW estimate, because no latency-qualified throughput measurement exists that would credibly convert
-workload into GPUs (Decision C, §9). It does give illustrative replica and rental-price scenarios under stated,
+GPU, dollar or MW estimate, because none of the reviewed public benchmarks establishes latency-qualified
+throughput that would credibly convert workload into GPUs (Decision C, §9). It does give illustrative replica and rental-price scenarios under stated,
 uncalibrated throughput and price assumptions (§8); these are conditional illustrations, not estimates.
 
 **Principal findings**
@@ -38,7 +38,7 @@ uncalibrated throughput and price assumptions (§8); these are conditional illus
    contrast (within-hour rotation: −1.8% to +1.2% across all windows and weightings; −0.6% to +0.6% at W = I + 10·O).
    This does not show that sub-hourly alignment can generally be ignored in capacity models.
    Preserving daily totals leaves R1 only 4.0–6.0%, against 18.5–19.3% for whole-day rotation. In R3 and R4, by
-   contrast, the larger effects come from breaking a shared time-of-day rhythm (within-day 6.4–8.4% and 11.3–12.4%).
+   contrast, the larger within-day effects (6.4–8.4% and 11.3–12.4%) are consistent with a shared time-of-day rhythm.
 3. **In the observed 42-day round-2 period, the long-window contrast is dominated by nonstationarity.** Over that
    period, unrestricted whole-day rotation
    gives 25.4–28.8%. Rotation confined to demand regimes gives about 10%, and within-week rotation about 8%.
@@ -80,8 +80,9 @@ uncalibrated throughput and price assumptions (§8); these are conditional illus
    offered utilization is 72–83% for the real traffic. It is 16.8 pp lower than randomized in R1, 4.8–4.9 pp lower in
    R2 W1 and R4, and 2.4 pp lower in R3. It is 2.2 pp higher in R2 W2 and 0.8 pp higher in R2 W3. Capped
    utilization differs from offered by ≤ 0.12 pp. These are modeled demand-side ratios, not measured GPU or billable
-   utilization, not a formal upper bound on GPU utilization, and not independent corroboration of the capacity
-   results, from which they follow arithmetically (§8).
+   utilization, and not a formal upper bound on GPU utilization. Offered utilization follows from the invariant mean
+   workload and each draw's capacity; capped utilization additionally depends on exceedance magnitudes. Neither is
+   independent corroboration of the capacity results (§8).
 
 **What this memo does not claim**
 - A universal rush-overlap premium.
@@ -128,8 +129,8 @@ original research statement. Its later steps were not undertaken:
   26,297,193 / 13,979,858, total 368,642,621. Included in the primary recorded-token workload (both token fields
   recorded, input ≤ 131,072): 98,760,905 / 202,473,255 / 25,138,899 / 13,890,586, total 340,263,645.
 - **Excluded invocations.** The remaining 28,378,976 are excluded. They include missing-token invocations and other
-  ineligible records, such as inputs above the cap. Not every excluded invocation is therefore a
-  missing-token invocation.
+  ineligible records, such as inputs above the cap. Excluded invocations contribute no workload to the primary
+  analysis; this does not mean that all of them lack recorded tokens.
 - **Workload measure.** Recorded tokens are attributed to each request's start minute. Primary workload excludes
   inputs above 131,072 tokens; a 163,840-token sensitivity is also reported.
 - **Accounts.** Accounts are platform identifiers, not firms. Identities are never matched across rounds.
@@ -162,6 +163,9 @@ The order of operations (approved) is:
 Capacity is never computed from averaged vectors or combined marginal statistics. The comparison is reported as:
 - **reduction** = (real − mean randomized)/real;
 - **excess** = (real − mean randomized)/mean randomized.
+
+Reduction relative to real is the primary convention. The two are expressions of the same result. For example, R1's
+whole-day reduction of 18.6% at W = I + 10·O corresponds to an excess of 22.85% (saved statistic, draws 0–99).
 
 **Counterfactuals.** Each account's own series is circularly re-timed with a random account-specific offset, drawn
 independently per account and per draw; aggregate demand is then recomputed.
@@ -262,7 +266,8 @@ brackets:
   rotation (one repeated offset per account inside each clock hour) and to minute aggregation. It does not establish
   that sub-hourly alignment can generally be ignored in capacity models; sub-minute bursts are not observed.
 - **R1's contrast mostly depends on moving demand across days** (day-scale co-movement and growth).
-- **In R3 and R4, the shared time-of-day rhythm matters more.** Within-day rotation exceeds whole-day rotation by
+- **In R3 and R4, the results are consistent with a shared time-of-day rhythm.** Within-day rotation exceeds whole-day
+  rotation by
   about 5 and 6 pp there.
 - **Paired contrasts are many times their Monte Carlo standard errors** in the converged windows. Examples
   (within-hour minus within-day, c0_r10): R1 −4.0 pp (MCSE 0.02); R4 −12.6 pp (0.03).
@@ -449,15 +454,17 @@ price. It is **not** the total cost of owning the infrastructure:
 
 ### Modeled demand-side capacity utilization (Step 10D)
 
-**Definitions.** W = I + 10·O per minute. Each workload (real or one randomized draw) has its own strict 1% capacity Q,
+**Definitions.** W = I + 10·O per minute, an illustrative index whose output weight is not a measured resource-cost
+ratio. Each workload (real or one randomized draw) has its own strict 1% capacity Q,
 and every observation minute counts, including zeros.
 - **Offered utilization** = mean(W_t)/Q.
 - **Capped utilization** = mean(min(W_t, Q))/Q.
 
 **Labels and assumptions**
 - These are **modeled demand-side capacity utilization**. They are **not** measured GPU utilization, not verified
-  billable utilization, and not a formal upper bound on GPU utilization. Because they follow arithmetically from the
-  same Q values, they are not independent corroboration of the capacity results.
+  billable utilization, and not a formal upper bound on GPU utilization. Offered utilization follows from the
+  invariant mean workload and the per-draw Q. Capped utilization additionally depends on exceedance magnitudes. Neither
+  is independent corroboration of the capacity results.
 - The capped metric assumes demand above Q is not carried over to later minutes. It does not simulate queueing or
   request failures.
 - Under the continuous linear workload model both ratios are independent of absolute throughput S.
@@ -479,7 +486,7 @@ Primary basis is draws 0–99; R1's 200-draw result is identical to two decimals
 across draws. In every other window all draws fall on the same side.
 
 **Reading**
-- **The difference comes entirely from Q.** Whole-day rotation conserves each account's total. Mean W is therefore
+- **For offered utilization, the difference comes entirely from Q.** Whole-day rotation conserves each account's total. Mean W is therefore
   identical for the real workload and every draw (checked: zero deviation). Real offered utilization divided by
   mean randomized offered utilization approximately equals 1 minus the §7 capacity reduction. It is not exact, because
   the randomized mean is taken over 1/Q per draw.

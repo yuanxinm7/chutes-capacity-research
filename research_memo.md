@@ -2,6 +2,8 @@
 
 ### Evidence from 368M offered invocations across 84 observation days
 
+**Key takeaway:** Overlapping customer demand is associated with approximately 23% higher modeled capacity requirements relative to randomized demand in our original observation window, but the effect varies substantially across workloads. Infrastructure planners should measure this contrast rather than assume a universal premium.
+
 *Draft for mentor review, December 6, 2026. Not for distribution. Full sensitivity tables, validation, latency and
 benchmark evidence, and derivations are in the technical appendix, `research_memo_technical.md` ("Appendix").*
 
@@ -12,9 +14,9 @@ benchmark evidence, and derivations are in the technical appendix, `research_mem
 - **What the analysis uses.** The eligible recorded-token subset: 340,263,645 invocations with both token counts
   recorded and input ≤ 131,072 tokens.
 - **Excluded invocations.** The remaining 28,378,976 are excluded. They include missing-token invocations and other
-  ineligible records, such as inputs above the 131,072-token cap. Not every excluded invocation is
-  therefore a missing-token invocation. None of them adds recorded workload, and the compute of missing-token invocations is
-  unknown.
+  ineligible records, such as inputs above the 131,072-token cap. Excluded invocations contribute no workload to the
+  primary analysis; this does not mean that all of them lack recorded tokens. The compute of missing-token
+  invocations is unknown.
 
 ---
 
@@ -26,11 +28,14 @@ the pool need than if each account's demand were timed independently? And what d
 **Approach.** In six 14-day windows of a public production trace, the capacity needed for the real traffic is
 compared with the mean capacity needed when each account's demand is randomly re-timed.
 - **Capacity** is the level exceeded in fewer than 1% of minutes.
-- **Workload** is W = I + 10·O per minute (input tokens plus ten times output tokens).
+- **Workload** is the illustrative index W = I + 10·O per minute (input tokens plus ten times output tokens). The
+  output weight is an assumption, not a measured resource-cost ratio.
 
 **Findings** (W = I + 10·O)
 1. **Demand-alignment contrasts vary substantially.** Under whole-day re-timing, randomized traffic needs 18.6% less
-   capacity than real traffic in R1. Elsewhere the figures are 6.4% (R2 W1), 5.9% (R4) and 2.9% (R3). In the two
+   capacity than real traffic in R1. Equivalently, R1's observed capacity exceeds the mean randomized capacity by
+   about 23% (saved statistic 22.85%). These are two expressions of the same result, using different denominators;
+   reductions relative to real capacity are the convention throughout. Elsewhere the figures are 6.4% (R2 W1), 5.9% (R4) and 2.9% (R3). In the two
    most concentrated windows, randomization needs *more*: −2.8% (R2 W2) and −1.0% (R2 W3).
 2. **Longer-timescale structure is associated with larger contrasts than the tested within-hour alignment.**
    Re-timing that preserves hourly totals changes capacity by −0.6% to +0.6%. Within-day and whole-day re-timing
@@ -44,7 +49,8 @@ compared with the mean capacity needed when each account's demand is randomly re
      contrast then corresponds to a +$15.8M annual rental-price equivalent ($4.6–44.9M across illustrative
      scenarios). In R2 W2 it is −$1.5M.
 
-**Decision C.** No public, latency-qualified throughput measurement exists for this model, hardware and request mix.
+**Decision C.** None of the reviewed public benchmarks establishes latency-qualified sustained throughput for this
+model, hardware and request mix.
 No calibrated GPU, dollar or MW estimate is therefore given. The replica and rental-price figures are conditional
 scenarios, not estimates, bounds or confidence intervals.
 
@@ -100,7 +106,7 @@ These are descriptive re-timings, not feasible interventions. Their contrasts ar
   accounts but a third of its whole-day contrast.
 - **What R1 coincides with.** 70% of its minute-level variance lies between days (12–14% in R3 and R4), and its input
   demand grew 24.7% week over week.
-- **R3 and R4.** Within-day exceeds whole-day re-timing, which indicates a shared time-of-day rhythm.
+- **R3 and R4.** Within-day exceeds whole-day re-timing, which is consistent with a shared time-of-day rhythm.
 - **R2 W2 and W3.** The dominant accounts' daily totals move in opposite directions.
 - **Within-hour alignment.** For the tested rotation it is a minor term in these traces: −1.8% to +1.2% across all
   weightings. This does not show that sub-hourly alignment can generally be ignored, and sub-minute bursts are
@@ -187,8 +193,10 @@ with the same saved whole-day offsets.
 **How to read Exhibit 3**
 - **Definitions.** Offered utilization = mean(W)/Q. Capped utilization = mean(min(W, Q))/Q, which assumes no
   carryover and simulates no queueing or failures.
-- **Why they differ.** Re-timing conserves total workload, so the differences come entirely from Q. They follow
-  arithmetically from Exhibit 1 and are not independent corroboration.
+- **Why they differ.** Re-timing conserves total workload, so mean W is identical across workloads. Offered
+  utilization therefore follows from that invariant mean and each draw's capacity requirement Q. Capped utilization
+  additionally depends on how far the exceeding minutes rise above Q. Neither is independent corroboration of
+  Exhibit 1.
 - **What they are not.** These are not measured GPU or billable utilization, nor a formal upper bound on GPU
   utilization.
 - **The levels are optimistic.** They include no latency headroom and no sub-minute bursts.
@@ -243,11 +251,13 @@ CoreWeave's $65.12/h on-demand price [4] × 8,760 h, less an illustrative 30% di
 **Implications**
 - **Measure, don't assume.** The contrast ranges from −2.8% to 18.6%, so a pooled API should measure it for its own
   workload rather than assume a fixed premium.
-- **Separate structure from alignment.** Day-scale co-movement, growth and regime shifts must be separated from
-  alignment before costing.
+- **Choose counterfactuals with care.** Demand growth, co-movement and regime changes affect the contrast, and they
+  should inform which counterfactual is used.
 - **Contract-heavy clouds.** There the question is who bears capacity risk, which these data cannot size.
 - **What calibration requires.** Converting contrasts into GPUs or dollars requires a measured, latency-qualified
   replica throughput. Appendix §11 describes the required benchmark.
+
+This analysis provides a demand-side input to inference infrastructure economics: how much modeled capacity is required to accommodate the temporal distribution of real customer workloads, rather than just their aggregate volume. Combined with independently measured serving throughput and infrastructure ownership costs, the framework can translate workload-specific alignment contrasts into conditional fleet requirements and economics. The central finding is that this adjustment should be measured for the workload being served, rather than assumed to be a universal inference-capacity premium.
 
 ---
 

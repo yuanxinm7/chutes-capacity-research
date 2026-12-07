@@ -5496,3 +5496,15 @@ Editorial revision only. The quantitative results through commit 5aed035 are fro
 - **Excluded invocations.** The 28,378,976 invocations between the offered and included totals are now described as excluded. They include missing-token invocations and other ineligible records, such as cap exclusions; not all are missing-token invocations.
 - **Effective accounts.** Footnotes now distinguish input-token-weighted effective accounts (full window) from joint-workload-weighted effective accounts (within account-size groups).
 - No calculations changed.
+
+**Final editorial corrections (December 7, 2026).** Wording only; no calculations or artifacts changed.
+- **Key takeaway added.** It cites the approximately 23% figure: R1 whole-day excess over mean randomized capacity, 22.85% on draws 0–99, the saved `real_excess_pct_over_randomized` in `outputs/step_10b_joint_capacity/outcomes.csv`. That is the same result as the 18.60% reduction relative to real capacity.
+- **Primary convention.** Reduction relative to real capacity remains the primary reporting convention.
+- **Wording changes.**
+  - W = I + 10·O is now labelled illustrative.
+  - Excluded invocations are described as contributing no workload, not as all lacking tokens.
+  - Decision C is narrowed to "none of the reviewed public benchmarks establishes qualifying throughput".
+  - The R3/R4 results are described as consistent with a shared time-of-day rhythm.
+  - Offered and capped utilization dependencies are clarified.
+  - Growth, co-movement and regime changes are described as informing counterfactual selection.
+  - The user's closing paragraph is added to the main memo.
