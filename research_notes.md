@@ -4741,3 +4741,196 @@ The same objective applies to every hypothetical hardware configuration. Objecti
 - Observed traffic cannot be scored against S0 jointly from these histograms (TTFT and TPOT are histogrammed separately).
 - The TPOT proxy's semantics (API-side, including finalization) differ from benchmark TPOT (engine or client side). Any benchmark comparison must account for that.
 - Cache state is unknown, so `L_in` is recorded, not uncached, prefill.
+
+### 4. Serving-benchmark evidence (bounded review; 10 of 10 permitted new sources used)
+
+**Inputs reviewed first.** The project's existing evidence (`reference/datasets.md`, `reference/chutes-project.md`):
+- MLPerf DeepSeek-R1 results on VR200/GB300 systems;
+- a SemiAnalysis-reported "H200 delivers 326 tok/s/GPU" margin illustration;
+- InferenceX v2, which per its authors uses "completely random tokens", single-turn;
+- vLLM Llama-3.1-8B single-GPU results.
+
+None is an SLO-qualified DeepSeek-V3-on-H200 measurement. The 10 new sources (S1–S10) were reviewed by a delegated agent.
+
+**Verification.** I directly re-verified:
+- the MLPerf DeepSeek-R1 Server limits (`ttft_latency = 2000`, `tpot_latency = 80`, Server percentile 99; `mlcommons/inference` `loadgen/mlperf.conf`);
+- the GPUStack H200 page's saturation figures (e.g. "Total TPS: 16096.80", mean TPOT 107.91–802.48 ms).
+
+All other figures are as reported by the delegated review and not re-verified.
+
+| # | Source (date) | Model / precision | Hardware / engine | Workload / load | Reported performance | Class |
+|---|---|---|---|---|---|---|
+| S1 | SGLang PR #2738 (Jan 2025), https://github.com/sgl-project/sglang/pull/2738/files | DeepSeek-V3, FP8 / BF16 | 8×H200 TP8; 2×8 H200 TP16 over 400 Gb/s IB; SGLang v0.4.1 | Random fixed 1,024 in / 1,024 out; 1–8 req/s; duration not reported | Output 773–2,864 tok/s per node. **Medians only:** TTFT 0.56–1.36 s; TPOT 144 ms (1 req/s) to 676 ms (8 req/s). 2-node TTFT median 56.8 s at 1 req/s | D |
+| S2 | Verda/DataCrunch blog (Jan 8, 2025) | Same data as S1 | Same | Same | Same; authors call it approximate, without H200-aware kernel tuning | D (not independent) |
+| S3 | ionstream report (Mar 2025) | DeepSeek-V3, precision not reported | 8×H200 TP8 + DP-attention; SGLang v0.4.2 | Random 1,024/1,024; 1–8 req/s | Output 608–2,398 tok/s; median TPOT 229–511 ms | D |
+| S4 | GPUStack H200 performance lab (date not reported), https://docs.gpustack.ai/2.0/performance-lab/deepseek-r1/h200/ | DeepSeek-R1-0528 (V3-architecture proxy) | 8×H200; vLLM 0.11.0, SGLang 0.5.3, TRT-LLM 1.0.0 | **Burst** (all prompts at once; no offered rate); ShareGPT and random 128–32k-token prompts | ~16k total tok/s per node; mean TPOT 108–802 ms. Reported (not re-verified): long-prompt median TTFT 61–98 s; ~20 s median TTFT in TRT-LLM ShareGPT and vLLM 128-token runs. One concurrency-4 run meets low-load latency (TPOT p99 22.7 ms) at 197 output tok/s | C (the concurrency-4 row is D) |
+| S5 | vLLM blog (Dec 17, 2025) | DeepSeek V3/R1 | Multi-node wide-EP H200, IB | Not reported | "2.2k tokens/s per H200 GPU"; no latency | D |
+| S6 | InferenceX R1-on-H200 page (runs Dec 2025 – Oct 2026; marked "Unofficial Deployment") | DeepSeek-R1, FP8 | GPUs per configuration not reported (some disaggregated or multi-node); SGLang / TRT-LLM / Dynamo | Fixed 8k in / 1k out; closed-loop concurrency sweep | tok/s per GPU at a per-user speed target: 1,540 @ 30, 1,196 @ 50, 909 @ 75 tok/s/user; no TTFT constraint; statistic (median or mean) not reported | B (weak; unverified source) |
+| S7 | MLCommons DeepSeek-R1 benchmark (Sep 9, 2025) | DeepSeek-R1 | Benchmark definition only | Reasoning datasets; mean ~800 in / 3,880 out | Server: p99 TTFT ≤ 2 s and p99 TPOT ≤ 80 ms (verified in `mlperf.conf`) | — (definition) |
+| S8 | NVIDIA inference-performance page (cites MLPerf v6.1) | DeepSeek-R1 | 8×B200-SXM-180GB | MLPerf Server (Poisson) | "56,121 tokens/sec" Server, meeting the MLPerf p99 limits | B (wrong GPU; reasoning workload) |
+| S9 | TensorRT-LLM perf overview (Sep 2025) | No DeepSeek data | — | — | — | D |
+| S10 | SGLang `benchmark/deepseek_v3/README.md` | Deployment guidance only | 8×H200 single node supported; H100 needs 2 nodes | — | No results | D |
+
+**Acceptance decisions** (objective S0 is unchanged):
+- **No source is class A.** No source reports per-request joint TTFT + TPOT attainment for DeepSeek-V3/R1 on 8×H200 at a sustained open-loop offered rate with a mixed 1k–16k-token prompt distribution.
+- **Every H200 result with an offered rate (S1–S3) fails the TPOT bound at the median**, even at 1 req/s.
+- **The H200 long-prompt results (S4) are burst saturation tests.**
+  - They are the "~20 s median TTFT" evidence. Their aggregate throughput (~16k tok/s per node) is achieved under overload, with mean TPOT 108–802 ms.
+  - This is not sustainable interactive capacity, and adding standalone prefill and decode maxima would be invalid.
+  - Raising throughput visibly degrades per-user speed: mean TPOT 352 → 802 ms as total tok/s rises 5.9k → 20.4k.
+- **Rejected as calibration sources: S6 and S8.**
+  - S6 needs six extrapolations (R1→V3-0324; fixed 8k/1k→trace lengths; unstated per-user statistic→p95; no TTFT rule; closed-loop→offered rate; unknown GPUs per replica), and its host is an unofficial mirror.
+  - S8 is on B200; no hardware multiplier is allowed. Its reasoning workload has about the inverse input/output mix of the trace. Its flat 2 s TTFT and 80 ms TPOT at p99 are marginal, not joint.
+- **Confidential computing.** No relevant controlled confidential-computing benchmark was reviewed (the budget was exhausted). None is needed: there is no TEE capacity model (§4.2).
+
+### 5. Hardware evidence and hypothetical configurations
+
+- **Metadata (verified locally).** The pinned `chute_models.parquet` (dataset revision `85722e69…`, SHA-256 `13a15bcf…`) lists `supported_gpus = ['h200']` for both `154ad01c-…` (DeepSeek-V3-0324) and `0df3133d-…` (DeepSeek-V3-0324-TEE).
+  - This is configured eligibility, not verified placement. Per the node-selector docs, `include` restricts "considered" GPU types, and the miner chooses the hardware.
+  - The paper-repo CSV's only commit (2026-08-31) is after the trace ends, and no capture date is documented. It is not evidence of historical hardware.
+- **`gpu_count_history`.** One read-only request returned about 20k `{chute_id, gpu_count}` rows with no timestamps: the latest value only, `gpu_count: 8` for both chutes. It is not a history.
+- **H200 (reference configuration).** One replica = 8×H200 (8 × 141 GB = 1,128 GB) in one NVLink node, native FP8 weights (checkpoint ≈ 685–690 GB, delegated, not re-verified).
+  - That leaves about 400 GB for KV cache and runtime. MLA KV is about 70 KB per token in BF16 (about 0.56 GB per 8k-token request), derived from model-config values (unverified).
+  - Engines: SGLang or vLLM (TP8 with DP-attention or EP) or TRT-LLM.
+  - **Weights fitting does not establish SLO-qualified throughput.** No qualifying throughput exists (§4).
+- **B200.** 8×B200 runs FP8 V3/R1 (SGLang docs; MLPerf). It is plausible as a scenario, but its only latency-qualified evidence (S8) uses a mismatched workload. Not proposed.
+- **H100.** 8×80 GB cannot hold the FP8 weights with workable KV; two nodes (16 GPUs) over IB are needed, and naive TP16 degraded severely in S1. Not proposed.
+- **Historical uncertainty.** It is preserved: R4's model revision, FP8, TEE implementation, hardware, engine and context enforcement are all unknown.
+
+### 6. What the trace supports
+
+The saved joint minute vectors attribute each invocation's recorded `it` and `ot` to its start minute: **arrival-attributed recorded demand**, not GPU execution. Limitations:
+- **Timing inside and beyond the minute.** Sub-minute bursts are invisible. Queueing shifts work later. Decode extends beyond the arrival minute (median streaming duration 8–22 s; long outputs run for minutes).
+- **Work per token is not constant.** Prefill and attention cost grow with context. Batching and concurrency set per-token cost. KV-cache pressure depends on concurrent context, not on minute totals.
+- **Caching.** Prefix caching is unknown. `ct` is null everywhere and is not zero. No cache fraction is estimated from TTFT, because queueing, hardware, batching, prompt length and engine confound it.
+- **Missing demand.** Missing-token invocations (0.6–14.8% of offered) are absent from the recorded workload.
+- **Changing composition.** Workload composition changes across and within windows.
+- **Same totals, different latency.** Two workloads with identical minute totals can have very different request-level latency.
+
+Even with latency-qualified throughput, a minute-level fleet would be a **conditional arrival-demand capacity approximation**. It would not demonstrate request-level SLO attainment, and no execution schedule or GPU saturation can be inferred.
+
+**Cache treatment.** Effective uncached prefill is (1 − c)·I_t, where c is an assumed cached-input fraction. Proposed sensitivities are c ∈ {0, 0.5}. This scalar does not capture cache memory, eviction or management cost.
+
+### 7. Joint-workload model (recommendation)
+
+- **A. Relative joint-workload index** W_t = (1 − c)·I_t + r·O_t, in index tokens per minute.
+  - **Parameters:** c, and r = the relative serving cost of an output token versus an uncached input token. No absolute rate is needed.
+  - **What it is not:** a calibrated execution model. Similar marginal input and output contrasts need not imply similar W contrasts, because the peaks differ.
+  - **Grid (prospective, small):** c ∈ {0, 0.5} × r ∈ {3, 10, 30}. The r values span the plausible order of magnitude for decode-bound MoE serving. The input-only and output-only limits are already reported as the marginal results.
+  - **Reporting rule:** if the conclusions are stable across the 6 grid points, report that briefly. No further scenarios.
+- **B. Shared-resource additive work.** Replica need x_t = (1 − c)·I_t / (60·P) + O_t / (60·D), with P and D the SLO-qualified sustainable prefill and decode rates *when operated jointly*.
+  - This is exactly A with r = P/D, scaled by 1/(60·P). It adds only an absolute scale and integer effects.
+  - It needs a joint mixed-workload SLO measurement (§4: unavailable). It must not be built from standalone maxima.
+- **C. Separate prefill/decode pools.** These need a disaggregated-serving architecture and evidence for it (not available). Sizing each pool by its own marginal p99 does not establish the joint exceedance criterion. Not recommended.
+- **D. Mixed-workload feasible region.** This needs direct mixed throughput–latency measurements (not available). Not recommended.
+- **Recommendation:** **A**, as the relative model and the fallback. **B** only if the minimum measurement in §11 is ever made and approved.
+
+### 8. Fleet-sizing and exceedance methodology (prospective; nothing computed)
+
+This follows the order of operations approved in the Step 9B resolution, for each window (six 14-day windows, plus the 42-day R2 run as complementary evidence) and each completed draw separately.
+
+1. **Workload per minute.** W_t from the saved real or randomized joint vector, in tokens per minute. If calibrated (B), the replica-equivalent is x_t = W_t / (60 s × G), where G is SLO-qualified sustainable index throughput per replica in tokens/s.
+   - A derating η is applied only if G is not already latency-qualified. Throughput measured at the SLO already embeds the latency headroom, so derating it again would double-count.
+   - η is effective capacity derating, not physical GPU utilization.
+2. **Continuous requirement.** C = the ascending order statistic x_(19959) of the 20,160 minutes, zero-demand minutes included. For 42 days: x_(59876) of 60,480. Zero-demand minutes count in n and never exceed.
+3. **Integer fleet.** N = the smallest integer n with #{t : x_t > n} < 0.01·(number of minutes), i.e. ≤ 201 minutes for 14 days and ≤ 604 for 42 days. Equality x_t = n is not exceedance. This makes N = ceil(C) exactly. GPUs = N × GPUs per replica (8 in the H200 reference).
+4. **Every workload separately.** Steps 1–3 are applied to the real workload and to every randomized draw. Capacity is never computed from an averaged vector. Compatibility replicas and validation reproductions are excluded.
+5. **Summaries per experiment:**
+   - real C and N;
+   - mean, p5 / p50 / p95 and MCSE of the randomized C_d and N_d;
+   - ΔC = C_real − mean(C_d), never rounded;
+   - reduction ΔC / C_real;
+   - real excess ΔC / mean(C_d);
+   - ΔN = N_real − mean(N_d), the mean of integers;
+   - matched per-draw differences for paired experiments, using the same pairing types as Step 7.
+6. **Relative fallback (A).** The same steps in index units without the integer step. This reports W-p99 reductions and their pp contrasts; in A they are scale-free.
+7. **Secondary sensitivities.** The 0.1% and 5% exceedance thresholds (x_(ceil(0.999n)), x_(ceil(0.95n))), each with its own precision assessment. Proposed for Step 10B only.
+
+### 9. Convergence checks for the derived capacity statistic (prospective)
+
+- **Why new checks.** Marginal token-p99 convergence does not establish convergence of C or N.
+- **Continuous C (per grid point and experiment):**
+  - the unchanged criterion: |mean₁₀₀ − mean₇₅| ≤ 1% of real C and MCSE ≤ 0.2% of real C;
+  - for paired contrasts, scaled by real C;
+  - reported at 25/50/75/100 draws (R1 at 200 under its own rule, reported descriptively).
+- **Integer N:**
+  - report the distribution of N_d and the share of draws whose N_d differs from the modal value;
+  - the criterion is MCSE(mean N_d) ≤ max(0.1 replica, 0.2% of N_real);
+  - when |ΔC| < 1 replica, flag the integer contrast as resolution-limited and interpret the continuous result.
+- **On failure:** report and recommend draws. No automatic extension.
+
+### 10. Counterfactuals in the infrastructure comparison
+
+All six 14-day windows are carried forward, including near-zero and negative results; R2 42-day is complementary nonstationarity evidence.
+
+- **Main presentation:**
+  - whole-day rotation (the original descriptive alignment comparison);
+  - within-day (daily-total-preserving);
+  - within-hour (hourly-total-preserving);
+  - random-minute (broader timing sensitivity).
+- **Supporting:**
+  - within-week (constrained cross-day);
+  - top-10-fixed (concentration);
+  - regime-preserving (nonstationarity).
+
+None of these is a demand-management intervention or an economic bound, and no additive attribution across timescales is made.
+
+### 11. Calibration decision: **C — insufficient evidence for credible absolute fleet sizing**
+
+**Basis:**
+- No benchmark is class A. The H200 evidence is either median-only and failing the TPOT bound, or burst saturation.
+- The only latency-qualified sustained-rate result is on B200 with a reasoning workload.
+- No source reports joint attainment.
+- The trace measures API-side latency under unknown historical hardware and configuration, so it cannot itself calibrate per-replica capacity.
+
+**Implication.** Sustainable throughput parameters are not invented, and absolute-throughput research stops here. Any absolute GPU count would rest on stacked extrapolations: model revision, hardware, workload mix, latency percentile, joint attainment, offered rate and cache state. It would look precise without being credible.
+
+**Recommendation for completing the economics research:**
+- Finish the memo with:
+  - the established demand-alignment findings;
+  - relative joint-workload requirements (model A, the 6-point grid, the approved capacity order applied in index units);
+  - transparent conditional economics, expressed per unit of an explicitly hypothetical, user-supplied replica throughput G.
+- In that per-G form, the alignment contrast scales as ΔW-p99 / G and integer effects are shown only illustratively.
+- Absolute fleet sizes, dollars and MW stay out of the headline results.
+
+**Minimum additional evidence that would change this decision.** This is not a recommendation to run it now; a paid run needs approval.
+- One 8×H200 node, DeepSeek-V3-0324 FP8, one pinned engine.
+- Open-loop Poisson arrivals with request lengths resampled from the trace's joint (L_in, L_out) distribution, and cold-cache prompts.
+- A ladder of offered rates, each with ≥ 15–30 min steady state after warm-up.
+- Per-request TTFT and average TPOT.
+- The output: the highest offered rate at which ≥ 95% of requests jointly meet S0, with achieved rate equal to offered rate, no backlog growth and no errors. S−/S+ are re-scored from the same logs.
+- A published equivalent would serve as well.
+
+### 12. Outstanding questions for William Nixon (prioritized; not contacted; not blocking)
+
+New in Step 10A, prioritized:
+1. What exactly does `started_at` represent: API receipt, per-attempt insert before dispatch, or the reconstructed write time minus duration? Did this change on 2025-10-20 (chutes-api `bd9e6b2`)?
+2. Does TTFT include API-side queueing, routing, retries and network? From which origin was it measured in each period?
+3. What event defines `completed_at`: final chunk relayed, the DB write, or client delivery?
+4. Can `(completed_at − started_at − ttft)/(ot − 1)` serve as a reasonable average TPOT proxy, and are `ot` counts engine-reported or estimated?
+5. Which failed or interrupted requests lack latency fields? Are failed attempts present, and are they per-attempt or per-request rows?
+6. When was the `supported_gpus` / `chute_models` metadata captured?
+7. Did the hardware-eligibility constraints apply throughout the trace?
+8. Were both selected chutes served only on H200 during the observation windows?
+9. Are historical GPU types, GPU counts and serving configurations (engine, parallelism, batching, caching) available?
+10. What is the calendar offset of normalized time zero? Is it the first request at 2025-04-11?
+
+The nine earlier unresolved questions (Step 7 §13) are preserved unchanged.
+
+### 13. Step 10A summary and stop
+
+- **Observed facts:**
+  - Latency fields are complete for recorded-token streaming requests and absent for missing-token invocations.
+  - R3 is faster than R1 in every length cell (TTFT p95 4.4 vs 10.5 s; TPOT-proxy p50 20 vs 32 ms).
+  - R4 is reported separately: TTFT p95 6.3 s, TPOT proxy 60 ms, and 18k TTFT > duration rows, consistent with a measurement-origin change.
+  - The busiest minutes show no latency degradation.
+- **Benchmark measurements:** none latency-qualified for H200.
+- **Modeling assumptions:** the S0/S−/S+ service objectives, c, r, G, η.
+- **Extrapolations:** none adopted.
+- **Unresolved:**
+  - the regime mapping;
+  - the semantics questions in §12;
+  - historical hardware;
+  - the cache fraction.
+- **Code:** latency code and tests are in Git. Generated latency profiles stay in the Git-excluded `outputs/step_10a_latency/`. No earlier artifact was modified.
+- **Stopping here** for explicit approval before Step 10B.
