@@ -5210,3 +5210,61 @@ The discounts are hypothetical applications of the advertised "up to 60%" range,
 - **GPU equivalents:** 8 × replicas.
 - **Uncertainty:** MCSE of mean R_d and mean N_d. The Step 10B precision status is carried forward; R2 W3 whole-day c0_r10 meets the criterion, but neighbouring grid points do not.
 - **Scope:** no MW and no other hardware scenario.
+
+### 2.1–2.3 Locked account-size definitions (written and committed before any subgroup result was computed)
+
+**Population.** Each of the six 14-day windows is analysed separately; accounts are identified within their own rehash round and never matched across rounds.
+- **Eligible accounts** are all accounts present in that window's existing primary (131,072-cap) account-minute derivative, inside the half-open window. These are the same derivative files the saved runs used: R1 `step_2_…primary_cap_131072…`; R2 B2 blocks b1–b6; Gate D rounds 3 and 4.
+- **Reconciliation:**
+  - the eligible count equals the run identity's primary account count (R1 `distinct_accounts`; expanded runs tier-0 `primary` count);
+  - the sum of account totals equals the identity's primary input/output token totals.
+
+**Size split** (input tokens only; never steadiness, burstiness or alignment outcomes):
+- Rank eligible accounts by full-window primary recorded **input-token** total, descending. Ties go to ascending `user_id`, the established top-10 tie-break.
+- **Large** = the first ceil(0.01 × eligible count) accounts. **Smaller** = all remaining eligible accounts.
+- No other threshold will be introduced.
+
+**Workload.** W = I + 10·O per account-minute (c0_r10). Capacity is the strict 1% statistic x_(19959) over all 20,160 minutes, zeros included, with equality not an exceedance.
+
+**Counterfactual: deterministic replay, not new Monte Carlo samples.**
+- **Draws.** Whole-day circular rotation, draws 0–99 of each window's existing saved run. The master seeds are R1 42, R2 W1 5201, W2 5202, W3 5203, R3 5301, R4 5401.
+- **Account order.** R1: ascending `user_id` (Round1Engine). Expanded runs: the tiered order (tier 0 primary ascending, then tier 1 and tier 2).
+- **Offsets.** For draw d, account a's offset is the a-th value of `random.Random(_derived_seed(seed, d, "whole_day")).randrange(14) · 1440`, consumed in that order. This is exactly the existing `make_account_rotation_offsets` / `make_offsets` stream.
+- **Mapping.** A row at minute m maps to (m + offset) mod 20,160.
+- **No new random numbers.** None are drawn.
+- **Implementation.** Chunked numpy aggregation of the sparse derivative, the same arithmetic as the validated DuckDB rotation. No engine redesign.
+
+**Validation** (any failure stops the extension and is reported):
+1. The reconstructed account order's sha256 equals the run identity's order (R1) or tier-0/order (expanded) digest.
+2. The two real subgroup vectors (I and O separately) sum exactly to the saved real aggregate vector.
+3. For every replayed draw, the two randomized subgroup vectors sum exactly, minute by minute in I and O, to the saved whole-day vector of that draw.
+4. Account-level, subgroup and window token totals are conserved under rotation.
+
+**Metrics per subgroup:**
+
+| Metric | Definition | Treatment of zeros / weighting |
+|---|---|---|
+| Account count | Number of accounts in the subgroup | — |
+| Workload share | Σ W of the subgroup / Σ W of the window | — |
+| Largest-account share | Largest account's Σ W / subgroup Σ W | Also on input tokens for the full window, to check Step 7 |
+| Effective account count | 1 / Σ s_a², with s_a the W share within the subgroup | Also input-based for the full window, to check Step 7 |
+| Daily-demand CV | Per account: population sd / mean of its 14 daily W totals | Zero days included. Accounts with zero total W are excluded and counted. Reported as the unweighted median across accounts and the W-weighted mean |
+| Active-minute fraction | Per account: minutes with W > 0 / 20,160 | Reported as the unweighted median and the W-weighted mean |
+| Net cross-account synchronization (Step 8 identity on W) | Net covariance = Var(S) − Σ_a Var(X_a), population moments over 20,160 minutes, zeros implicit | Reported as net covariance share = net / Var(S), and ρ̄ = net / ((Σσ_a)² − Σσ_a²). The input-token full-window value is cross-checked against Step 8 where saved |
+| Real C, mean randomized C, sd, MCSE, p5/p95 | Over draws 0–99 | — |
+| Reduction % | (real C − mean C_d) / real C | — |
+
+**Large-versus-smaller contrast.** Per draw: d_i = reduction_L,i − reduction_S,i in percentage points, where reduction_g,i = 100·(real C_g − C_g,i) / real C_g. The mean and the MCSE of d_i are reported.
+
+**Precision.**
+- Subgroup C uses the unchanged B3 criterion with scale real C_g.
+- d_i uses the equivalent criterion in points: |mean₁₀₀ − mean₇₅| ≤ 1 pp and MCSE ≤ 0.2 pp.
+- Failures are reported; no draws are added.
+
+**Concentration qualification.**
+- The top-1 input shares in R2 W1, W2 and W3 (Step 7: 0.190 / 0.674 / 0.590) are recomputed from the derivatives.
+- R2 W2 and R2 W3 are flagged in advance as concentration-dominated. A group dominated by one account has few opportunities for cross-account alignment, and one account's circular rotation leaves its own capacity statistic unchanged.
+
+**Budget.** Projected compute ≤ 30 min, measured on R4 first. If the projection exceeds the budget, the replay stops and only descriptive results are reported. The Step 10A/10B resource safeguards apply.
+
+**Implementation files.** `src/account_size.py`, `tests/test_account_size.py`, `scripts/analyze_step_10c_account_size.py`. Outputs go to the Git-excluded `outputs/step_10c_account_size/`.
