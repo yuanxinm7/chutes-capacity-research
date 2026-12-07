@@ -529,8 +529,11 @@ withheld.
   windows and marginal in R4. († marks a precision failure.)
 - **Steadiness.** Large accounts are individually steadier: median daily-demand CV 0.51–0.85, against 0.95–1.49.
   They are also active in more minutes.
-- **Smaller accounts.** Their contrast is positive in every window, so the negative aggregate results in R2 W2 and W3
-  come from the dominant accounts.
+- **Smaller accounts.** Their contrast is positive in every window. In the highly concentrated R2 W2 and W3, the
+  large-account groups show negative contrasts (−2.9% and −2.3%†) and the smaller-account groups positive ones (7.4%
+  and 5.5%). This is consistent with concentration playing a large role, but it does not attribute the negative
+  full-window results to the dominant accounts. Capacity contrasts are not additive across groups, because the 1%
+  order statistic is nonlinear.
 
 **Why this is weak evidence about customer size.** The size split is confounded by concentration.
 - **Mechanism.** One account's circular rotation leaves its own capacity unchanged. A group of a few dominant
