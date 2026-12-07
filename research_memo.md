@@ -199,7 +199,7 @@ with the same saved whole-day offsets.
   Exhibit 1.
 - **What they are not.** These are not measured GPU or billable utilization, nor a formal upper bound on GPU
   utilization.
-- **The levels are optimistic.** They include no latency headroom and no sub-minute bursts.
+- **No latency headroom is modeled.** The levels include no latency headroom and no sub-minute bursts.
 
 **Exhibit 4. Illustrative replicas and annual rental-price equivalents**
 

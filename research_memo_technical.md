@@ -494,7 +494,7 @@ metrics (100 of 100; R1 also 200 of 200), as recorded in the saved `outputs/step
   the randomized mean is taken over 1/Q per draw.
 - **Capping changes almost nothing.** Fewer than 1% of minutes exceed Q, by small amounts. Offered and capped
   utilization therefore differ by 0.01–0.12 pp.
-- **The levels are optimistic.** Capacity is sized exactly at the minute-level 1% statistic, with no latency headroom
+- **No latency headroom is modeled.** Capacity is sized exactly at the minute-level 1% statistic, with no latency headroom
   and no sub-minute burstiness. The model does not establish how these levels relate to achieved hardware
   utilization in a real fleet. The levels should be read only as a comparison between real and randomized workloads under the same model.
 
@@ -630,8 +630,8 @@ demand is aligned:
     this is one correlated draw-set fluctuation.
   - **Within-day.** W3's within-day deviation is confined to input (z = +3.16).
   - **No error found.** The review found no definitional, normalization, scenario-matching or arithmetic error.
-  - **Status.** Unresolved, and not investigated further, because that would require additional draws. It does not
-    bear on the p99 results.
+  - **Status.** Unresolved, and not investigated further, because that would require additional draws. No impact on
+    the principal p99 conclusions has been demonstrated, but the deviation remains unresolved.
 - **Account-size check.** It is descriptive, confounded by concentration, and does not identify contract customers.
 - **Dollar illustration.** It rests on hypothetical throughput and discounts and does not reverse Decision C. Its
   figures are rental-price equivalents; ownership cost per replica (κ_own) is an unfilled parameter.
