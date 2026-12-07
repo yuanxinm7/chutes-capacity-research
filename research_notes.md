@@ -4531,3 +4531,78 @@ No:
 - The variance discrepancy concerns an implementation check that was otherwise exact.
 
 The capacity-formula ambiguity and the unimplemented exceedance sensitivities do not affect existing results. Both must be settled before capacity modeling.
+
+## Step 10A: observed service performance and inference-capacity calibration (December 6, 2026)
+
+### Step 9B resolution (recorded as received)
+
+- Step 9B (commit 6b6ebff) was reviewed and accepted.
+- **Research inventory.** 1,400 run-level draw iterations (800 + 600) and 5,300 individual counterfactual scenario realizations (4,100 + 1,200). These totals exclude compatibility replicas and validation reproductions. Reused draw identities stay distinct from independent random-number realizations.
+- **Kept as recorded.** The corrected convergence counts and the unresolved R2 W3 variance discrepancy stand. Neither is to be investigated further.
+- **Approved capacity calculation order.** This approves the order only, not any throughput parameter, hardware or serving-resource model:
+  1. joint serving-resource requirement for every minute;
+  2. exact capacity order statistic under the strict exceedance criterion;
+  3. smallest integer replica fleet satisfying it;
+  4. steps 1–3 independently for the real workload and every randomized draw;
+  5. mean and distribution of randomized fleet requirements;
+  6. real − randomized fleet difference.
+- **Reporting rules.** Continuous replica-equivalent and integer requirements are reported separately. The continuous difference is never rounded, and capacity is never sized from averaged vectors.
+- **Exceedance thresholds.** The primary criterion stays at < 1% of minutes. The 0.1% and 5% thresholds are proposed Step 10B secondary sensitivities with separate precision checks; they are not computed in Step 10A.
+
+### 2.3 Prospective latency-diagnostic definitions (written and committed before any latency result was computed)
+
+- **Authorization.** This is a narrowly scoped read-only exception to the request-level reread restriction: the immutable local sources of R1, R3 and R4. R2 W1–W3 are included only under the cost rule below.
+- **Prohibited.** No source modification, filtering regeneration, randomization, request-level derivative, per-instance or concurrency analysis.
+- **Implementation.** `src/latency_diagnostics.py` (tests: `tests/test_latency_diagnostics.py`), runner `scripts/run_step_10a_latency.py`.
+  - **Scan.** One DuckDB scan per source block (GROUPING SETS).
+  - **Outputs.** Small count tables only, in `outputs/step_10a_latency/` (Git-excluded).
+  - **Conservation checks** per block:
+    - scoped row count = offered derivative sum;
+    - primary-included count = primary derivative request count;
+    - every grouping set sums to the scoped row count.
+- **Scope.** Exact chute, rehash round and half-open `started_at` window, as in Steps 2/5/6.
+  - R1: chute `154ad01c-…`, round 1, [01-29, 02-12).
+  - R3: round 3, [06-21, 07-05).
+  - R4: chute `0df3133d-…` (TEE-labeled), round 4, [09-20, 10-04).
+  - R2 W1/W2/W3: round 2, [03-21, 04-04), [04-04, 04-18), [04-18, 05-02), from the six round-2 blocks.
+- **Populations.**
+  - Offered: every scoped row, all `function_name` values.
+  - Primary recorded-token workload: the unchanged B2 `included` predicate at the 131,072 cap.
+  - Every other row keeps its B2 exclusion reason (invalid account, missing `it`/`ot`, non-finite, negative, non-integer, input above cap).
+- **Streaming class.**
+  - `stream`: `chat_stream`, `completion_stream`.
+  - `nonstream`: `chat`, `completion`.
+  - `other`: everything else, e.g. `get_models`.
+- **Prompt-length buckets (`it`).** 0–1,023; 1,024–4,095; 4,096–16,383; 16,384–32,767; 32,768–65,535; 65,536–131,072; >131,072 (excluded rows only); unavailable.
+- **Output-length buckets (`ot`).** 0; 1; 2–63; 64–255; 256–1,023; 1,024–4,095; ≥4,096; unavailable.
+- **Measurement validity.**
+  - **TTFT.** Valid if non-null, finite and ≥ 0. Zero is valid but counted separately. Negative and non-finite are counted as invalid.
+  - **Invocation duration.** `completed_at − started_at`, in microseconds converted to seconds. Valid if non-null and ≥ 0; zero is counted.
+  - **Consistency** (both valid). `ttft > duration` is counted as inconsistent, and the excess is histogrammed.
+  - **Units.** TTFT is treated as seconds pending the semantics review. The consistency rate is reported as a check, not a proof.
+- **TPOT proxy.** `((completed_at − started_at) − ttft) / (ot − 1)`.
+  - **Eligibility checks**, in order: stream class; primary workload; valid duration; valid TTFT; consistent; `ot > 1`. The first failed check is recorded for every row.
+  - **No adjustment.** No clipping and no imputation.
+  - **Non-streaming rows** enter only the duration diagnostics.
+- **Demand conditions.** These come from the existing primary account-minute derivatives. Minutes of the complete 20,160-minute grid (zeros included) are ranked by real aggregate primary input tokens. This is the primary ranking; output tokens give a secondary ranking. Larger values rank first, and ties go to the earlier minute, as before.
+  - high = busiest 1% (ranks 1–202);
+  - ordinary = middle 50% (ranks 5,041–15,120);
+  - relatively low = bottom 10% (ranks 18,145–20,160);
+  - other = the remainder.
+
+  A request takes the band of its start minute. Relatively low aggregate demand does not establish uncongested serving.
+- **Missingness denominators.**
+  - Availability is reported over the complete offered population, by class, exclusion reason, length bucket and band.
+  - TTFT availability is reported among streaming rows.
+  - Duration availability is reported among all rows.
+  - Availability is also reported conditional on token availability (included / missing tokens / other exclusions) and on demand band.
+- **Quantiles.** Fixed log-binned histograms with bin `floor(100·log10 x)` (width 10^0.01, i.e. 2.33%) and a separate zero bin. They are mergeable across blocks.
+  - **Rule.** Quantile q = ascending order statistic x_(ceil(qn)), located to its bin. The bin's upper edge is reported; the exact value lies within 2.3% below it.
+  - **Reported quantiles.** p50, p90, p95, p99.
+  - **Small cells.** Cells with n < 100 are flagged; their p99 is the maximum bin.
+- **Length-matched comparison.** Comparisons are made cell by cell (prompt bucket for TTFT; prompt × output bucket for duration and TPOT). Direct standardization reweights each window's cell histograms to R1's primary-workload cell composition. The dropped reference weight is reported. This is descriptive only, not causal.
+- **Resources and safeguards.**
+  - **Safeguards.** AC power; ≥ 2.5 GiB available memory before each block; pressure not critical; ≥ 40 GB free disk; no duplicate job; DuckDB 1 thread, 2 GB memory, 30 GB temp; RSS review at 4 GiB and hard stop at 6 GiB; 2 h per-block timeout.
+  - **Expected cost.** R1 is 1.69 GB / 103M rows, about 5–20 min; R3 0.41 GB; R4 0.23 GB. Peak RSS ≤ 2.5 GiB is expected, with little temp.
+  - **R2 cost rule.** R2 (3.58 GB, 225M rows) is run only if the measured R1+R3+R4 throughput projects ≤ 30 min for R2 and peak RSS stayed ≤ 3 GiB. Otherwise it is not run.
+- **R4 pooling.** R4 is reported separately and never pooled with R1/R3.
