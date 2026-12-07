@@ -10,6 +10,8 @@ data/processed/
 *.duckdb
 *.duckdb.wal
 outputs/*.json
+# All generated outputs are excluded by default (raw extracts, derivatives, draws, tables, figures)
+outputs/
 recovery/
 reference/
 
