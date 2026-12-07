@@ -37,3 +37,6 @@ outputs/step_8_*/
 
 # Step 9 temporal-scale rotation runs, prechecks, validation and analysis outputs (empirical; Git-excluded)
 outputs/step_9_*/
+
+# Step 10A latency count tables, analysis and logs (empirical; Git-excluded)
+outputs/step_10a_*/
