@@ -176,3 +176,25 @@ def test_lower_throughput_scales_continuous_contrast_and_price_scales_dollars():
     assert a["incremental_continuous"] == pytest.approx(2 * b["incremental_continuous"])
     c = jc.replica_contrast(1.2e7, draws, 6000.0, 2.0)
     assert c["incremental_annual_dollars_continuous"] == pytest.approx(2 * b["incremental_annual_dollars_continuous"])
+
+
+def test_modeled_utilization_definitions_zeros_and_capping():
+    x = np.array([0.0, 0.0, 2.0, 4.0, 10.0])
+    u = jc.modeled_utilization(x, 4.0)
+    assert u["offered"] == pytest.approx(16 / 5 / 4)                    # zeros count in the mean
+    assert u["capped"] == pytest.approx((0 + 0 + 2 + 4 + 4) / 5 / 4)      # demand above Q truncated, no carryover
+    assert u["capped"] <= u["offered"]
+    with pytest.raises(ValueError):
+        jc.modeled_utilization(x, 0.0)
+
+
+def test_modeled_utilization_scale_free_and_uses_own_capacity():
+    rng = np.random.default_rng(9)
+    w = rng.integers(0, 10**6, 20160).astype(float)
+    q = jc.capacity(w, 10)
+    a = jc.modeled_utilization(w, q)
+    b = jc.modeled_utilization(7.5 * w, jc.capacity(7.5 * w, 10))      # throughput-independent under linear scaling
+    assert a["offered"] == pytest.approx(b["offered"]) and a["capped"] == pytest.approx(b["capped"])
+    assert 0 < a["capped"] <= a["offered"] <= 1 or a["offered"] > 1
+    rolled = np.roll(w, 1440)                                         # a rotation conserves mean(W) and here Q
+    assert jc.modeled_utilization(rolled, jc.capacity(rolled, 10)) == pytest.approx(a)

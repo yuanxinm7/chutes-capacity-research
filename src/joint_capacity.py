@@ -183,3 +183,17 @@ def replica_contrast(real_q: float, draw_q: Sequence[float], service_rate_per_se
         "incremental_annual_dollars_integer": d_int * k, "incremental_annual_dollars_continuous": d_cont * k,
         "mcse_annual_dollars_integer": mcse(n_draws) * k,
     }
+
+
+def modeled_utilization(values: np.ndarray, q: float) -> dict[str, float]:
+    """Modeled demand-side capacity utilization against capacity Q (all minutes, zeros included).
+
+    offered = mean(W_t) / Q; capped = mean(min(W_t, Q)) / Q (no carryover; no queueing or failures simulated).
+    Not measured GPU utilization or billable utilization.  Scale-free: identical for any common rescaling of W and Q.
+    """
+    v = np.asarray(values, dtype=np.float64)
+    if v.ndim != 1 or v.size == 0 or not np.all(np.isfinite(v)):
+        raise ValueError("values must be a finite, non-empty minute series")
+    if q <= 0:
+        raise ValueError("capacity must be positive")
+    return {"offered": float(v.mean() / q), "capped": float(np.minimum(v, q).mean() / q)}
