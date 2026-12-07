@@ -284,3 +284,20 @@ Documentation only; no methodology changed. "Approval" records only what earlier
 | Joint vs marginal | Joint reductions usually at or below the smaller marginal reduction (inside the marginal bracket in 39% of cells at 1%); marginal input p99 modestly overstates the joint contrast (≤ ~3 pp) | Same vectors | Finding (descriptive) |
 | Conditional economics | Replica-equivalents R = Q/(60S); ΔK = κΔQ/(60S); relative cost contrast = capacity reduction only under linear costs, common S, continuous capacity | Algebra only; S and κ unspecified | Modeling assumption |
 | Latency interpretation | Missing TTFT = no recorded measurement; busy-minute latency finding conditional on measurement availability; R1/R3 configurations not verified identical; R4 measurement comparability uncertain; joint S0 attainment unavailable from saved histograms | Saved Step 10A count tables; no rescan | Limitation |
+
+## Step 10C illustrative dollar economics and account-size check (December 6, 2026)
+
+| Item | Decision / finding | Basis / limitation | Type |
+|---|---|---|---|
+| Decision C | Retained; dollar figures are conditional illustrations only | User instruction | Recorded decision |
+| Benchmark proxy | SGLang PR #5571 (BBuf, Apr 20 2025) "H200 Benchmark", main block 10k/500: 8,130.91 in + 406.55 out tok/s → 12,196.41 W-units/s; 0.81 of 10 req/s achieved, median TTFT 21.0 s | Overloaded, saturation-oriented; fails S0; model revision (`/DeepSeek-V3`) and precision not stated; 8 GPUs implied by `--tp 8` | Benchmark measurement (proxy) |
+| Replica service rates | S = 3,000 / 6,000 (reference) / 12,000 W-units/s per 8×H200 replica | None latency-qualified; sustainable rate could be below 3,000 | Hypothetical assumption |
+| Rental price | CoreWeave HGX H200 8-GPU on-demand $65.12/h (retrieved Dec 6 2026; page undated); ×8,760 h = $570,451.20/yr | Published list price; spot ($23.68/h) excluded as not continuously available | Published price |
+| Commitment discounts | 30% ($399,315.84, reference) and 60% ($228,180.48) | Hypothetical applications of the advertised "up to 60%"; not contract quotes | Hypothetical assumption |
+| Replica arithmetic | R = Q/(60S) continuous; N = ceil(Q/(60S)) per workload (exact integer arithmetic); ΔN = N_real − mean N_d (fractional allowed); dollars = ΔN × κ; continuous ΔR never rounded | Step 9B order; Step 10C instruction | Methodology |
+| Dollar interpretation | Not costs, savings, floors, ceilings, CIs or bounds; throughput and price uncertainty act in opposite directions | No evidence on either | Limitation |
+| Account-size split | Top ceil(1%) of eligible primary accounts by window input-token total (ties: ascending user_id) = large; rest smaller; per window, within round | Locked before results (commit 89018b7) | Definition |
+| Subgroup counterfactual | Deterministic replay of saved whole-day draws 0–99 (existing seeds, order, offsets); exact-sum validation against all 600 saved vectors passed | Not new Monte Carlo samples | Methodology |
+| Subgroup diagnostics | Daily CV (14 days incl. zeros, population sd), active-minute fraction, W-based concentration and Step 8 net covariance identity; medians and W-weighted means | Descriptive; do not separate steadiness, synchronization and concentration | Definition |
+| Account-size finding | Large accounts have smaller contrasts in all six windows (−1.1 to −41.4 pp), are steadier, but form 1.2–10 effective accounts; W2/W3 (and W1's large group) are concentration-dominated | Mechanical concentration confound not eliminated; R2 W3 large-group precision not met | Finding (descriptive) |
+| External validity | Chutes "large" ≠ enterprise/contract customer; no transfer of magnitude or direction to CoreWeave/Crusoe; contracts reallocate idle-capacity risk (S-1/A: 96% committed, 2–5 yr take-or-pay, on-demand for bursts; Crusoe: discounted reservations, excess billed on-demand) | Verified source statements only | Limitation |

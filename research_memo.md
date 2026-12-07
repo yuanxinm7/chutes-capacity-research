@@ -47,6 +47,23 @@ workload into GPUs (Decision C, §9).
    capacity-proportional linear cost, the relative modeled infrastructure-cost contrast equals the relative capacity
    contrast above. Absolute replicas, dollars and MW require a sustainable replica throughput that the evidence does
    not supply.
+7. **Larger Chutes accounts show smaller alignment contrasts, but the comparison is confounded by concentration.**
+   In all six windows the largest 1% of accounts have a smaller whole-day contrast than the other 99%, by 1.1 to
+   41 pp. They are also individually steadier. However, the large groups amount to only 1–10 effective accounts, and
+   R2 W2 and W3 are dominated by a single account. "Large on Chutes" is not a contract customer (§10).
+8. **An illustrative dollar scenario, conditional on unverified throughput.** Assume 6,000 weighted units/s per
+   8×H200 replica and $399,316 per replica-year. The modeled contrast then corresponds to:
+
+   | Window | Contrast per year |
+   |---|---:|
+   | R1 | +$15.8M |
+   | R2 W1 | +$5.9M |
+   | R3 | +$0.7M |
+   | R4 | +$0.8M |
+   | R2 W2 | −$1.5M |
+   | R2 W3 | −$0.7M |
+
+   Decision C is unchanged (§8).
 
 **What this memo does not claim**
 - A universal rush-overlap premium.
@@ -56,7 +73,7 @@ workload into GPUs (Decision C, §9).
 - Measured R4 encryption overhead.
 - Request-level latency attainment.
 - Attainable GPU savings.
-- Novelty beyond what the literature review supports (§10).
+- Novelty beyond what the literature review supports (§11).
 
 ---
 
@@ -318,6 +335,68 @@ c = 0, r = 10 gives about 237,000 index tokens/s, which becomes replicas only af
 **Not savings.** The counterfactual contrasts are not economically achievable savings. Randomized traffic is not a
 feasible operating policy.
 
+### Illustrative replica and dollar scenario (conditional; does not reverse Decision C)
+
+**Inputs, by type**
+
+| Type | Input | Value |
+|---|---|---|
+| Observed | Q per workload | Step 10B exact 1% statistic, W = I + 10·O, whole-day draws 0–99 |
+| Benchmark measurement (proxy) | SGLang PR #5571 "H200 Benchmark" (April 20, 2025), 10,000-in / 500-out | 8,130.91 + 10 × 406.55 = 12,196 units/s |
+| Hypothetical | Replica service rate S | 3,000, **6,000 (reference)** or 12,000 units/s per 8×H200 replica |
+| Published price | CoreWeave HGX H200 8-GPU on demand | $65.12/h × 8,760 h = $570,451/yr (retrieved December 6, 2026) |
+| Hypothetical | Commitment discount | **30% ($399,316, reference)** or 60% ($228,180), applying the advertised "up to 60%" |
+
+- **About the benchmark.** Only 0.81 of the offered 10 req/s were served, at a 21 s median TTFT. The run is overloaded and fails S0. Its model revision and precision are not stated.
+- **About the rates.** None of the three rates is latency-qualified, and sustainable throughput could be lower than 3,000.
+
+**Method.** Each real or randomized workload is sized separately:
+- continuous replicas R = Q/(60·S);
+- integer replicas N = ceil(Q/(60·S)).
+
+Differences are the real value minus the mean over randomized draws. Dollars are the integer difference × κ.
+
+**Reference scenario: S = 6,000 units/s, κ = $399,315.84 per replica-year**
+
+| Window | Capacity reduction | Real replicas (continuous / integer) | Mean randomized (continuous / integer) | Δ replicas (continuous / integer) | Δ GPUs | Δ annual rental-price equivalent |
+|---|---:|---|---|---|---:|---:|
+| R1 | 18.6% | 212.4 / 213 | 172.9 / 173.4 | +39.5 / +39.6 | +317 | +$15.8M |
+| R2 W1 | 6.4% | 232.7 / 233 | 217.8 / 218.3 | +14.9 / +14.7 | +118 | +$5.9M |
+| R2 W2 | −2.8% | 127.8 / 128 | 131.4 / 131.8 | −3.5 / −3.8 | −31 | −$1.5M |
+| R2 W3 | −1.0%‡ | 116.0 / 116 | 117.1 / 117.7 | −1.2 / −1.7 | −13 | −$0.7M |
+| R3 | 2.9% | 58.5 / 59 | 56.8 / 57.2 | +1.7 / +1.8 | +15 | +$0.7M |
+| R4 | 5.9% | 36.5 / 37 | 34.3 / 35.0 | +2.2 / +2.0 | +16 | +$0.8M |
+
+- **‡ R2 W3 precision.** This cell only narrowly meets the precision criterion, and neighbouring settings do not.
+- **Monte Carlo error.** The MCSE of the dollar figures is ≤ $92k.
+- **R4 is resolution-limited.** Every randomized draw needs exactly 35 replicas.
+
+**Reading.** If one eight-H200 replica provided 6,000 weighted workload units per second at an annual rental price of
+$399,315.84, the observed-versus-randomized modeled capacity contrast would correspond to approximately:
+- +$15.8 million per year in R1;
+- +$0.7–0.8 million in R3 and R4;
+- −$1.5 million in R2 W2, where randomized timing would require *more* capacity.
+
+**Sensitivity** across the nine S × price scenarios (supporting tables in `research_notes.md`):
+
+| Window | Range per year |
+|---|---|
+| R1 | $4.6M to $44.9M |
+| R2 W1 | $1.7M to $17.1M |
+| R3 | $0.23M to $1.6M |
+| R4 | $0.23M to $2.3M |
+| R2 W2 | −$0.5M to −$4.1M |
+| R2 W3 | −$0.2M to −$1.6M |
+
+**Throughput and price uncertainty pull in opposite directions.**
+- Lower sustainable throughput raises replica counts and every dollar magnitude.
+- Lower contracted prices shrink those magnitudes.
+- Neither is established, so the net direction of error is unknown.
+
+**What these figures are not.** They are not floors, ceilings, expected costs, confidence intervals, engineering
+bounds, actual Chutes costs, achievable savings, historical fleets, or evidence of SLO attainment. No MW figure is
+computed.
+
 ---
 
 ## 9. Throughput-calibration evidence and Decision C
@@ -364,7 +443,66 @@ withheld.
 
 ---
 
-## 10. Limitations and the minimum evidence for absolute estimates
+## 10. Account-size representativeness and contractual capacity risk
+
+**Question.** Chutes serves many small pay-per-use accounts. Do its larger accounts behave differently?
+
+**Method.** Within each window:
+- "Large" accounts are the top 1% of eligible accounts by recorded input tokens (rule fixed before any result was
+  seen). The remaining 99% are "smaller".
+- Both groups are re-timed with the *same* saved whole-day offsets, replayed deterministically.
+- The two subgroup vectors reproduce every saved aggregate draw exactly.
+
+| Window | Large: share of workload / effective accounts | Large reduction | Smaller reduction | Large − smaller (pp) |
+|---|---|---:|---:|---:|
+| R1 | 26% / 5.8 | 9.7% | 20.1% | −10.4 |
+| R2 W1 | 29% / 2.2 (one account 67%) | −10.7% | 30.7% | −41.4 |
+| R2 W2 | 75% / 1.2 (one account 91%) | −2.9% | 7.4% | −10.3 |
+| R2 W3 | 70% / 1.4 (one account 84%) | −2.3%† | 5.5% | −7.8† |
+| R3 | 28% / 6.0 | −1.2% | 6.3% | −7.5 |
+| R4 | 17% / 10.2 | 3.9% | 4.9% | −1.1 (72/100 draws < 0) |
+
+**Observed patterns**
+- **Size contrast.** Large accounts have smaller contrasts in every window. The difference is resolved in five
+  windows and marginal in R4. († marks a precision failure.)
+- **Steadiness.** Large accounts are individually steadier: median daily-demand CV 0.51–0.85, against 0.95–1.49.
+  They are also active in more minutes.
+- **Smaller accounts.** Their contrast is positive in every window, so the negative aggregate results in R2 W2 and W3
+  come from the dominant accounts.
+
+**Why this is weak evidence about customer size.** The size split is confounded by concentration.
+- **Mechanism.** One account's circular rotation leaves its own capacity unchanged. A group of a few dominant
+  accounts therefore offers little alignment to break, whatever their behaviour.
+- **Concentration-dominated windows.** R2 W2 and W3 (and R2 W1's large group) are concentration-dominated and carry
+  little evidentiary weight.
+- **Diversified windows.** In R1, R3 and R4 (5.8–10 effective large accounts) the direction holds, but its magnitude
+  ranges from 10 pp to about 1 pp.
+- **Steadiness is not low synchronization.** R1's large accounts are steadier yet strongly co-moving (net covariance
+  share 0.77). They still retain a 9.7% contrast.
+- **No separation of causes.** The diagnostics cannot separate steadiness, synchronization and concentration.
+
+**External validity.**
+- **Size is not contract status.** "Large on Chutes" is not an enterprise or contract customer, and the trace has no
+  contractual labels.
+- **What could transfer.** If contract-heavy clouds serve fewer, larger and steadier tenants, their alignment
+  contrasts could be smaller than Chutes' full-window figures.
+- **What cannot.** These data establish no magnitude or direction for any CoreWeave or Crusoe capacity premium, and
+  no enterprise discount is derived.
+
+**Demand patterns versus who bears the risk.** Contracts change who bears the cost of alignment, separately from how
+demand is aligned:
+- **CoreWeave.** Committed contracts were 96% of its 2024 revenue. They reserve capacity "typically two to five years,
+  on a take-or-pay basis", and on-demand access serves "burst workloads" (S-1/A, March 11, 2025).
+- **Crusoe.** Reservations are offered for "discounted pricing", and "usage exceeding your reserved quantity ... is
+  billed as on-demand" (Reservations overview).
+- **Who absorbs idle capacity.** Under such contracts, idle reserved capacity largely falls on the customer, and burst
+  demand is priced separately. A pooled pay-per-use API absorbs peak-driven capacity itself.
+- **Consequence.** Identical alignment patterns can therefore imply different economic exposure for a pooled
+  inference API and for a contract-heavy reserved GPU cloud.
+
+---
+
+## 11. Limitations and the minimum evidence for absolute estimates
 
 **Limitations**
 - **Scope.** One model; six windows; arrival-attributed recorded tokens.
@@ -375,6 +513,8 @@ withheld.
   (disclosed).
 - **Unconverged estimates.** R2 W3 and the 0.1% tail estimates are not fully converged.
 - **Unresolved.** An unresolved, correlated R2 W3 variance-check deviation remains.
+- **Account-size check.** It is descriptive, confounded by concentration, and does not identify contract customers.
+- **Dollar illustration.** It rests on hypothetical throughput and discounts and does not reverse Decision C.
 - **Pending questions.** Questions to the dataset authors (timestamp and TTFT semantics, failed attempts, historical
   hardware) are recorded but were not sent.
 

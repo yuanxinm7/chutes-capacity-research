@@ -5268,3 +5268,153 @@ The discounts are hypothetical applications of the advertised "up to 60%" range,
 **Budget.** Projected compute ≤ 30 min, measured on R4 first. If the projection exceeds the budget, the replay stops and only descriptive results are reported. The Step 10A/10B resource safeguards apply.
 
 **Implementation files.** `src/account_size.py`, `tests/test_account_size.py`, `scripts/analyze_step_10c_account_size.py`. Outputs go to the Git-excluded `outputs/step_10c_account_size/`.
+
+### 1.3–1.4 Illustrative replica and dollar results (`outputs/step_10c_economics/`, Git-excluded; computed from the saved Step 10B per-draw Q values; no new draws)
+
+These are conditional illustrations. W = I + 10·O; < 1% of minutes exceeding; whole-day rotation; draws 0–99. Each input is labelled by type:
+- **Observed:** Q from the trace.
+- **Benchmark measurement:** 12,196 units/s, saturated.
+- **Hypothetical throughput:** S.
+- **Published price:** $65.12/h on-demand.
+- **Hypothetical discounts:** 30% and 60%.
+- **Conditional outputs:** everything else.
+
+**Validation.** Real Q and mean randomized Q equal the Step 10B `outcomes.csv` values. Ceilings use exact integer arithmetic (`integer_replicas`). Tests: `tests/test_joint_capacity.py`, 3 new.
+
+**Reference scenario.** S = 6,000 weighted units/s per 8×H200 replica; κ = $399,315.84 per replica-year (illustrative 30% discount on the published $65.12/h).
+
+| Window | Reduction % of real Q (MCSE) | Real replicas: continuous / integer | Mean randomized replicas: continuous / integer (MCSE) | Δ continuous | Δ integer (GPU equiv.) | Δ annual rental-price equivalent, integer basis (continuous basis) |
+|---|---:|---|---|---:|---:|---|
+| R1 | 18.60 (0.050) | 212.38 / 213 | 172.89 / 173.41 (0.11) | +39.50 | +39.59 (+317) | +$15,808,914 (+$15,771,983) |
+| R2 W1 | 6.40 (0.061) | 232.67 / 233 | 217.77 / 218.27 (0.15) | +14.90 | +14.73 (+118) | +$5,881,922 (+$5,948,729) |
+| R2 W2 | −2.77 (0.120) | 127.84 / 128 | 131.38 / 131.83 (0.16) | −3.54 | −3.83 (−31) | −$1,529,380 (−$1,412,475) |
+| R2 W3 | −1.01 (0.193)‡ | 115.97 / 116 | 117.14 / 117.67 (0.23) | −1.17 | −1.67 (−13) | −$666,857 (−$467,396) |
+| R3 | 2.88 (0.036) | 58.50 / 59 | 56.82 / 57.16 (0.04) | +1.68 | +1.84 (+15) | +$734,741 (+$671,775) |
+| R4 | 5.94 (0.031) | 36.48 / 37 | 34.31 / 35.00 (0.00) | +2.17 | +2.00 (+16) | +$798,632 (+$865,766) |
+
+- **‡ R2 W3 precision.** This cell meets the precision criterion only narrowly (0.193% against the 0.2% limit). Neighbouring grid points and the 0.1% target do not converge. Its dollar figure carries an integer-basis MCSE of about $92k, and its sign is the converged negative of Step 10B.
+- **MCSE of the integer-basis dollars:**
+
+  | Window | MCSE |
+  |---|---:|
+  | R1 | $44k |
+  | R2 W1 | $60k |
+  | R2 W2 | $64k |
+  | R2 W3 | $92k |
+  | R3 | $16k |
+  | R4 | $0 |
+
+  R4's $0 arises because every randomized draw needs exactly 35 replicas: the result is resolution-limited.
+- **R1 on its original 200 draws:** 213 vs 173.38 replicas, Δ +39.62 integer (+39.53 continuous), +$15,820,894.
+
+**Conditional reading.** If one eight-H200 replica provided 6,000 weighted workload units per second at an annual rental price of $399,315.84, the observed-versus-randomized modeled capacity contrast would correspond to approximately:
+
+| Window | Contrast ($/year) | Note |
+|---|---:|---|
+| R1 | +$15.8 million | |
+| R2 W1 | +$5.9 million | |
+| R3 | +$0.7 million | |
+| R4 | +$0.8 million | |
+| R2 W2 | −$1.5 million | Randomized timing would require more capacity |
+| R2 W3 | −$0.7 million | Randomized timing would require more capacity |
+
+**Sensitivity** (integer-basis Δ annual rental-price equivalent; full table in `outputs/step_10c_economics/dollars.md`):
+
+| Window | S = 3,000 (on-demand / 30% / 60%) | S = 6,000 | S = 12,000 |
+|---|---|---|---|
+| R1 | $44.9M / $31.4M / $18.0M | $22.6M / $15.8M / $9.0M | $11.4M / $8.0M / $4.6M |
+| R2 W1 | $17.1M / $11.9M / $6.8M | $8.4M / $5.9M / $3.4M | $4.3M / $3.0M / $1.7M |
+| R2 W2 | −$4.1M / −$2.9M / −$1.7M | −$2.2M / −$1.5M / −$0.9M | −$1.2M / −$0.9M / −$0.5M |
+| R2 W3 | −$1.6M / −$1.1M / −$0.6M | −$1.0M / −$0.7M / −$0.4M | −$0.6M / −$0.4M / −$0.2M |
+| R3 | $1.6M / $1.2M / $0.7M | $1.0M / $0.7M / $0.4M | $0.57M / $0.40M / $0.23M |
+| R4 | $2.3M / $1.6M / $0.9M | $1.1M / $0.8M / $0.5M | $0.57M / $0.40M / $0.23M |
+
+**Interpretation.**
+- **Continuous scaling.** The continuous contrast scales exactly as 1/S, so the integer and continuous bases agree to within about one replica.
+- **Resolution limits.** At S = 12,000, R3 and R4 differ by exactly one integer replica: every draw rounds to the same fleet, and |ΔR| < 1.1, so the result is resolution-limited. The same applies to R4 at S = 6,000, where every draw needs 35 replicas.
+- **Throughput and price pull in opposite directions.**
+  - Lower sustainable throughput, holding price fixed, raises replica requirements and the magnitude of every dollar difference.
+  - Lower contracted prices, holding throughput fixed, shrink that magnitude.
+  - The evidence establishes neither the sustainable rate (Decision C) nor the contract price, so the net direction of error is unknown.
+- **What the figures are not.**
+  - They are not floors, ceilings, expected costs, confidence intervals or engineering bounds.
+  - The saturation-oriented scenario may understate replica needs relative to a lower sustainable rate. That does not make it a dollar lower bound, because price could also be lower.
+  - They are not actual Chutes costs, achievable savings, historical fleets or evidence of SLO attainment.
+- **Decision C stands.** No MW figure and no other hardware scenario is computed.
+
+### 2.2–2.4 Account-size representativeness results (`outputs/step_10c_account_size/`, Git-excluded)
+
+**Execution and validation.** Total time 1.7 min (R1 30 s, R2 W1 43 s, others 6–8 s), against the 30-minute budget. Peak RSS was 1.46 GiB, with AC power and the resource gate passed.
+- **Account order.** In all six windows the reconstructed order matched the run identity's sha256 (and tier-0 digest).
+- **Reconciliation.** Eligible accounts, account-minute rows, and input/output totals equal the run identities exactly. For example, R1 has 63,883 accounts and 50,003,370 rows.
+- **Exact sums.**
+  - The real large + smaller vectors equal the saved real vector exactly, in I and O.
+  - For all 600 replayed draws, the two randomized subgroup vectors sum exactly to the saved whole-day vector of that draw (100/100 per window, in I and O).
+  - Subgroup totals are conserved in every draw.
+- **Reproduction of earlier results.**
+  - The full-window replay reproduces the Step 10B per-draw capacities exactly.
+  - Full-window input-token net covariance shares and ρ̄ equal the saved Step 8 `identities.raw` values. For example, R3 0.7524 and R1 0.9690.
+  - Full-window input concentration reproduces Step 7. Top-1 shares: R1 0.123, W1 0.190, W2 0.674, W3 0.590, R3 0.098, R4 0.048. Effective input accounts: 65.2, 27.6, 2.20, 2.86, 86.2, 386.2.
+- **Not new samples.** This was a deterministic replay of existing draw identities; no new random numbers were drawn.
+
+**Six-window comparison** (W = I + 10·O; 1%; whole-day; draws 0–99; reduction % of real, with MCSE % of real):
+
+| Window | Large: accounts / workload share / largest share / eff. accounts | Large reduction | Smaller: accounts / eff. accounts | Smaller reduction | All (= Step 10B) | Large − smaller (pp, MCSE) | Evidentiary value |
+|---|---|---:|---|---:|---:|---:|---|
+| R1 | 639 / 26.2% / 0.41 / 5.8 | 9.65 (0.12) | 63,244 / 2,830 | 20.09 (0.05) | 18.60 | −10.44 (0.13); 100/100 draws < 0 | Diversified |
+| R2 W1 | 1,299 / 28.8% / 0.67 / 2.2 | −10.69 (0.14) | 128,529 / 49,861 | 30.74 (0.01) | 6.40 | −41.42 (0.14); 100/100 | Large group dominated by one account (67%); regime shift in window |
+| R2 W2 | 115 / 74.7% / 0.91 / 1.2 | −2.87 (0.17) | 11,349 / 4,631 | 7.39 (0.03) | −2.77 | −10.26 (0.17); 100/100 | **Concentration-dominated** |
+| R2 W3 | 123 / 69.8% / 0.84 / 1.4 | −2.35 (0.27)† | 12,164 / 4,601 | 5.47 (0.03) | −1.01 | −7.81 (0.27)†; 100/100 | **Concentration-dominated** |
+| R3 | 158 / 28.4% / 0.37 / 6.0 | −1.19 (0.16) | 15,633 / 5,454 | 6.33 (0.03) | 2.88 | −7.52 (0.16); 100/100 | Diversified |
+| R4 | 150 / 16.7% / 0.31 / 10.2 | 3.85 (0.14) | 14,782 / 5,320 | 4.94 (0.02) | 5.94 | −1.09 (0.14); 72/100; p5–p95 −3.78 to +0.70 | Most diversified |
+
+† Precision not met: MCSE 0.27 against 0.2. About 200 draws would be needed; none were run. All other subgroup outcomes and differences meet the criterion, and stability is met everywhere.
+
+**Steadiness, synchronization and concentration** (W-based):
+
+| Window | Daily CV, median (W-weighted): large / smaller | Active-minute fraction, median (W-weighted): large / smaller | Net covariance share (ρ̄): large / smaller / all |
+|---|---|---|---|
+| R1 | 0.51 (0.35) / 1.37 (0.95) | 0.22 (0.72) / 0.020 (0.15) | 0.77 (0.019) / 0.98 (0.0024) / 0.97 |
+| R2 W1 | 0.85 (0.65) / 1.49 (1.14) | 0.098 (0.73) / 0.017 (0.05) | −0.85 (−0.033) / 1.00 (0.0077) / 0.86 |
+| R2 W2 | 0.51 (0.22) / 0.96 (0.77) | 0.18 (0.95) / 0.034 (0.10) | −0.23 (−0.078) / 0.82 (0.0007) / −0.18 |
+| R2 W3 | 0.52 (0.16) / 0.95 (0.78) | 0.19 (0.93) / 0.033 (0.10) | −0.06 (−0.009) / 0.88 (0.0012) / 0.37 |
+| R3 | 0.53 (0.28) / 1.02 (0.79) | 0.16 (0.70) / 0.025 (0.09) | 0.20 (0.0035) / 0.82 (0.0006) / 0.77 |
+| R4 | 0.55 (0.47) / 1.08 (0.79) | 0.13 (0.45) / 0.021 (0.08) | 0.30 (0.0041) / 0.87 (0.0008) / 0.85 |
+
+Zero-workload accounts are excluded from CV; none occurred among eligible accounts. All values are in `subgroups.csv`.
+
+**Assessment of GT's hypothesis** (descriptive, within Chutes):
+
+1. **Direction: consistent across all six windows.** The largest 1% of accounts have smaller whole-day alignment contrasts than the remaining 99%.
+   - The differences are −1.1 pp (R4) to −41.4 pp (R2 W1).
+   - They are resolved in five windows. In R4 the difference is small and 28% of draws are positive.
+2. **Larger accounts are individually steadier.** Their median daily-demand CV is 0.51–0.85, against 0.95–1.49 for smaller accounts, and they are active in far more minutes.
+3. **The contrast is heavily confounded by concentration.**
+   - The large groups have only 1.2–10 effective accounts, while the smaller groups have thousands.
+   - One account's circular rotation leaves its own capacity statistic unchanged. A group of a few dominant accounts therefore has little opportunity for cross-account alignment to be broken, whatever the accounts' behaviour.
+   - **R2 W2 and W3 are concentration-dominated** (largest large-group account 0.91 / 0.84 of the group). Their large-group contrasts mainly reflect one account and are weak evidence about size-related behaviour.
+   - R2 W1's large group is also dominated by one account (0.67) and has negative net covariance. Its −41 pp gap coincides with the window's regime shift; the smaller accounts' 30.7% reduction is the largest anywhere.
+4. **Steadiness is not the same as low synchronization, and the two diverge in R1.**
+   - R1's large group is both steadier (CV 0.51) and strongly co-moving (net covariance share 0.77, ρ̄ 0.019 against 0.0024 for smaller accounts).
+   - It still retains a 9.7% contrast: about half the smaller accounts' 20.1%, but larger than any other window's full-window contrast.
+   - Lower net covariance in the large groups (R3 0.20, R4 0.30, R2 negative) co-occurs with the smaller contrasts there. None of these diagnostics separates steadiness, synchronization and concentration as causes.
+5. **The most informative diversified windows** (R1, R3, R4; large-group effective accounts 5.8–10) support the direction, with uneven magnitude: −10.4, −7.5 and −1.1 pp. R4, the most diversified large group, shows almost no gap.
+6. **Smaller accounts show positive contrasts in every window,** including R2 W2 (7.4%) and W3 (5.5%), where the full-window contrast is negative. The negative aggregate results in those windows are therefore driven by the dominant accounts. This is a descriptive decomposition by group, not an additive attribution: subgroup capacities are not additive.
+
+**External validity.**
+- **Size is not contract status.** "Large" on Chutes means the top 1% of a pay-per-use API's accounts by recorded input. It is not a verified enterprise or contract customer, and the trace has no contractual classification.
+- **What the results establish.** They establish size-associated differences within Chutes. If contract-heavy clouds serve fewer, larger, steadier tenants, their alignment contrasts could be smaller than Chutes' full-window figures, but these data cannot establish the magnitude or direction of any CoreWeave or Crusoe premium.
+- **No discount is derived.** No enterprise-cloud discount is derived from the gaps.
+
+**Contractual risk allocation** (sources verified December 6, 2026 via delegated fetches):
+- **CoreWeave S-1/A** (Amendment No. 1 to Form S-1, Reg. No. 333-285512, filed March 11, 2025):
+  - committed contracts were 96% of 2024 revenue;
+  - committed contracts "reserve capacity over the contract length, typically two to five years, on a take-or-pay basis", with a weighted-average contract duration of about four years;
+  - on-demand access provides "short-term access to additional compute capacity" to "serve burst workloads".
+- **Crusoe "Reservations" overview:**
+  - reserved instances are offered "in exchange for discounted pricing";
+  - "Usage exceeding your reserved quantity at any moment is billed as on-demand";
+  - unused capacity does not roll over.
+- **Why contracts matter.** Under such contracts the customer, not the provider, largely bears idle reserved capacity. Burst demand above the reservation is priced separately. A pooled pay-per-use API instead absorbs alignment-driven peak capacity itself. Identical workload-alignment patterns can therefore produce different economic exposure for the provider. No further contract research was done.
+
+**Validity review.** No problem undermining an existing conclusion was found. The replay reproduced every saved vector and statistic exactly, and no new stage is proposed.
