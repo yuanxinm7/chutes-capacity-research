@@ -4966,3 +4966,179 @@ The nine earlier unresolved questions (Step 7 §13) are preserved unchanged.
   If so, this is reported briefly and no further scenarios are searched.
 - **Latency supplement.** Missing-TTFT shares by demand band come from the saved Step 10A count tables only.
 - **Implementation.** `src/joint_capacity.py`, `tests/test_joint_capacity.py`, `scripts/analyze_step_10b_joint_capacity.py`. Outputs go to the Git-excluded `outputs/step_10b_joint_capacity/`. The Step 10A safeguards are retained: AC power, ≥ 2.5 GiB available, disk headroom, RSS review 4 GiB / stop 6 GiB.
+
+### Step 10B execution (`outputs/step_10b_joint_capacity/`, Git-excluded; 21 s; peak RSS 0.38 GiB; AC power and resource gate passed before the run)
+
+- **Inputs verified.** 1,400 draw vector files (R1 200 + 100 Step 9; R2 W1–W3, R3, R4 100 + 100 each; R2 42 d 100) matched their `COMPLETE.json` sha256. This equals the accepted 1,400 run-level draw iterations; compatibility replicas were excluded. Each Step 9 run's real vector is identical to the saved real vector.
+- **Marginal cross-check.** 10,600 recomputed per-draw input/output 1% statistics equal the saved p99 statistics exactly. This confirms that the 1% statistic is the existing p99 and that the vectors were read correctly.
+- **Nothing else touched.** No source scan, filtering, randomization or modification of earlier artifacts.
+- `tables.md` holds every table below in full (all six grid points, three targets, all counterfactuals, contrasts and the R1 200-draw estimates). The CSVs hold every field, including sd, p5/p50/p95, min/max and the share of draws ≥ real.
+
+### §1 Step 10A interpretation limits (clarified)
+
+- **Missing TTFT** means that no first-token measurement was recorded. It does not establish that no first token was delivered.
+- **The busy-minute latency finding is conditional on measurement availability.** Latency is observed only for requests with a recorded TTFT, which is effectively every recorded-token streaming request and no missing-token request. Failed-looking or token-less invocations, and anything not logged, are outside it, so selection could mask degradation in busy minutes.
+- **Configuration and measurement comparability.** R1 and R3 share a chute identifier but are not verified to be identical serving configurations. R4 additionally has the possible regime-B timestamp/TTFT origin change, so its latency is not measurement-comparable.
+- **Joint attainment of S0 is unavailable.** The saved count tables histogram TTFT and the TPOT proxy separately (`ttft_hist`, `tpot_hist`), with no per-request joint cell. Observed joint attainment for R1 or R3 therefore cannot be computed without a rescan, which was not done. S0 remains a hypothetical modeling requirement, not a verified historical SLA.
+- **Missing TTFT by demand band.** Computed from the saved `availability` / `availability_band_out` count tables; denominators are streaming rows in the band.
+
+  | Window | Input-ranked band | All streaming: TTFT missing | Recorded-token streaming | Missing-token streaming |
+  |---|---|---:|---:|---:|
+  | R1 | high / ordinary / low | 3.33% / 5.90% / 10.14% (of 0.98M / 36.1M / 5.59M) | 0 / 3 / 2 rows | 100% / 100% / 100% |
+  | R3 | high / ordinary / low | 4.17% / 4.34% / 8.64% (of 0.30M / 11.9M / 2.00M) | 0 / 0 / 0 | 100% |
+  | R4 | high / ordinary / low | 0.08% / 0.10% / 2.18% (of 0.15M / 6.18M / 0.91M) | 0 / 1 / 0 | 100% |
+  | R2 W1 | high / ordinary / low | 9.08% / 19.84% / 9.76% | 0 / 0 / 0 | 100% |
+  | R2 W2 | high / ordinary / low | 5.74% / 4.78% / 14.37% | 0 | 100% |
+  | R2 W3 | high / ordinary / low | 4.97% / 4.32% / 12.07% | 4 / 2 / 0 | 100% |
+
+  - **Pattern.** The busiest input-ranked minutes do not have a higher missing-TTFT share than ordinary minutes in R1, R3, R4 or R2 W1; R2 W2 and W3 are about 1 pp higher. Output-ranked bands are similar (`latency_bands.csv`). The low band's higher share is partly mechanical, since missing-token rows add no recorded input.
+  - **Correction of precision.** Step 10A's "100.000%" TTFT availability among recorded-token streaming rows is a rounded figure. A handful of rows lack it: R1 5, R4 1, R2 W3 6. These are the "invalid TTFT" rows, which are stored as missing.
+
+### §2–5 Joint-workload capacity results (1% primary; draws 0–99; reduction = (real − mean)/real)
+
+**Real capacity scale (c0_r10, index tokens/min):**
+
+| Window | Value |
+|---|---:|
+| R1 | 76.46M |
+| R2 W1 | 83.76M |
+| R2 W2 | 46.02M |
+| R2 W3 | 41.75M |
+| R3 | 21.06M |
+| R4 | 13.13M |
+| R2 42 d | 82.05M |
+
+**Main counterfactuals, reduction % of real at 1%. Range across the six grid points [c0_r10 value]:**
+
+| Window | Whole-day | Within-day | Within-hour | Random-minute | Marginal input / output, whole-day |
+|---|---|---|---|---|---|
+| R1 | 18.49–19.34 [18.60] | 4.03–5.97 [4.61] | 0.24–1.19 [0.61] | 20.21–22.53 [21.11] | 19.73 / 20.66 |
+| R2 W1 | 5.05–7.01 [6.40] | 1.59–1.76 [1.59] | −0.21 to −0.04 [−0.07] | 5.21–7.73 [6.95] | 7.66 / 3.49 |
+| R2 W2 | −3.76 to −2.39 [−2.77] | 0.15–0.49 [0.34] | −0.14 to 0.03 [−0.04] | −3.28 to −1.69 [−2.11] | −2.21 / −4.02 |
+| R2 W3 | −3.24 to −1.01 [−1.01]† | −3.52 to −0.94 [−1.47]† | −1.84 to −0.16 [−0.56] | −3.43 to −0.37 [−0.57]† | −1.65 / −3.05 |
+| R3 | 1.99–3.23 [2.88] | 6.35–8.35 [7.88] | −0.16 to 0.02 [−0.11] | 8.01–10.50 [9.96] | 3.39 / 1.49 |
+| R4 | 5.89–6.06 [5.94] | 11.34–12.37 [12.20] | −0.40 to −0.21 [−0.40] | 12.88–14.15 [13.99] | 5.89 / 5.56 |
+| R2 42 d | 25.44–28.79 [27.78] | — | — | — | 29.35 / 23.33 |
+
+† = the precision criterion fails at some grid points (see Precision below).
+
+- **MCSEs** are 0.005–0.29% of real C. Per-cell MCSE and p5–p95 are in `tables.md`.
+- **Real − mean, whole-day, c0_r10** (index tokens/min; ÷ 60 gives index tokens/s):
+
+  | Window | Real − mean |
+  |---|---:|
+  | R1 | +14.22M |
+  | R2 W1 | +5.36M |
+  | R2 W2 | −1.27M |
+  | R2 W3 | −0.42M |
+  | R3 | +0.61M |
+  | R4 | +0.78M |
+  | R2 42 d | +22.79M |
+
+- **Real excess over randomized** at the same cell (R1 22.85%, R2 42 d 38.46%) and every negative or near-zero result are kept in `outcomes.csv`.
+
+**Supporting counterfactuals (1%, c0_r10; full grid in `tables.md`):**
+- **Within-week:** R1 8.43%; R2 W1 7.94%; R2 W2 −0.27%; R2 W3 −0.69%; R3 3.09%; R4 2.96%; R2 42 d 7.86%.
+- **Top-10 fixed:** within 0.4 pp of whole-day in R1, R3 and R4; +2.0 to +2.2 pp in W2 and W3 (matched).
+- **Regime-preserving whole-day:** R2 42 d 9.90%, against 27.78% unrestricted (paired −17.88 pp, MCSE 0.13). R2 W1 10.00%, against 6.40% (+3.59 pp), so the W1 counter-example is retained.
+- **163,840-cap matched sensitivity:** whole-day reductions within 0.2–1.0 pp of the primary cap; the cap-sensitive minus primary matched contrast is −0.18 to −1.02 pp.
+
+**R1 matched vs original 200-draw estimates.** On draws 0–199 the whole-day reductions are 18.50–19.32% (c0_r10 18.61%) and random-minute 20.30–22.53%, matching draws 0–99 to within 0.03 pp. Both are kept (`basis` column).
+
+**Exceedance sensitivity (c0_r10, reduction % at 0.1% / 1% / 5%):**
+
+| Window | Whole-day | Within-day | Within-hour | Random-minute |
+|---|---|---|---|---|
+| R1 | 18.87 / 18.60 / 17.30 | 5.08 / 4.61 / 3.19 | 1.07 / 0.61 / 0.00 | 21.50 / 21.11 / 19.54 |
+| R2 W1 | 6.96 / 6.40 / 7.55 | 3.49 / 1.59 / 1.02 | 0.89 / −0.07 / 0.11 | 7.61† / 6.95 / 7.59 |
+| R2 W2 | −3.98 / −2.77 / −1.86 | −1.41 / 0.34 / 1.13 | −0.22 / −0.04 / 0.03 | −3.66 / −2.11 / −1.15 |
+| R2 W3 | −2.37† / −1.01 / −0.27 | −5.79† / −1.47 / 0.83 | −5.27† / −0.56 / −0.02 | −3.89† / −0.57† / 0.34 |
+| R3 | 5.73 / 2.88 / 1.18 | 10.09 / 7.88 / 5.65 | 0.44 / −0.11 / −0.02 | 11.64 / 9.96 / 7.44 |
+| R4 | 5.93 / 5.94 / 3.74 | 12.50 / 12.20 / 9.42 | −1.44 / −0.40 / 0.24 | 14.31 / 13.99 / 11.14 |
+| R2 42 d | 24.79† / 27.78 / 25.67 | — | — | — |
+
+- **Pattern.** In R1, R3 and R4, contrasts are generally larger at stricter targets (R3 whole-day 5.7 → 2.9 → 1.2%). R2 W1 is non-monotonic (6.96 / 6.40 / 7.55).
+- **Signs across targets.** Unchanged for whole-day and random-minute in R1, R2 W1, R3 and R4, and for whole-day in R2 W2. Near-zero within-hour cells, and the R2 W2 / W3 within-day and W3 random-minute cells, change sign between targets.
+- **The 0.1% target is the noisiest.** In R2 W1 its whole-day p5–p95 spans 0.27–8.25%.
+
+**Paired contrasts (1%, c0_r10, pp of real C, MCSE).** These reproduce the Step 9 marginal pattern:
+- **Within-hour − within-day:** R1 −4.00 (0.02); R3 −8.00 (0.04); R4 −12.61 (0.03); W1 −1.66; W2 −0.38; W3 +0.91.
+- **Within-day − random-minute:** R1 −16.50 (0.06); R3 −2.08; R4 −1.78.
+- **Random-minute − whole-day:** R1 +2.51; R3 +7.08; R4 +8.04; W1 +0.55; W2 +0.65; W3 +0.44.
+
+These are reduction differences: a negative value means A reduces C less than B. Ranges across the grid point are in `tables.md`.
+
+**Precision (unchanged B3 criterion, evaluated separately per target; joint grid points only; no draws added):**
+
+| Target | Outcomes met | Paired contrasts met |
+|---|---:|---:|
+| 0.1% | 237/294 | 303/408 |
+| 1% | 278/294 | 368/408 |
+| 5% | 294/294 | 404/408 |
+
+- **1% failures are all precision-only and confined to R2 W3.** There are 16 outcomes, from whole-day, random-minute, cap-sensitive whole-day, within-week and within-day at the larger effective weights (MCSE 0.20–0.29% of real against the 0.2% limit; 125–225 draws would be needed). There are also 37 W3 contrasts and 3 R2 42 d contrasts. This matches the existing W3 output-p99 non-convergence.
+- **0.1% failures** occur in R2 42 d, W1, W2 and W3.
+- **Implication.** Every unconverged estimate is a near-zero or negative W3 result, or a 0.1% tail estimate. None changes a sign or conclusion stated for a converged window. Per the instructions, no draws were run; the recommended counts are in `convergence.csv`.
+
+### Robustness to the six grid points, and joint vs marginal
+
+**The principal conclusions are robust to the grid.** At the 1% target the following do not change:
+- **Sign.** The sign of each main-counterfactual reduction is unchanged in every window, except two within-hour cells whose range straddles zero (R2 W2 −0.14 to +0.03; R3 −0.16 to +0.02).
+- **Window ordering.** The whole-day ordering is R1 > {R2 W1, R4} > R3 > {R2 W3, R2 W2} at every grid point. R2 W1 and R4 swap places at the three highest effective weights (20, 30, 60), where they differ by 0.1–0.9 pp. The marginal rankings show the same swap: R2 W1 ranks above R4 by input, below it by output.
+- **Timescale ordering.** Within each window, random-minute ≥ whole-day at every grid point except one R2 W3 point (−0.19 pp, not converged), and within-hour ≈ 0 throughout. Within-day < whole-day in R1 and R2 W1, and within-day > whole-day in R3 and R4.
+- **Spread.** The spread across grid points at 1% is at most 3.4 pp: R2 42 d whole-day 25.44–28.79, and R2 W3 random-minute −3.43 to −0.37. In the 14-day windows with positive contrasts it is ≤ 2.5 pp.
+
+**The joint analysis does not materially change the marginal conclusions,** with one quantitative refinement:
+- **The joint reduction is usually at or below the smaller marginal reduction.** It lies inside the [output, input] marginal bracket in only 39% of window × experiment cells at 1% (22% at 0.1%, 57% at 5%).
+- **Examples:**
+  - R1 whole-day: 18.5–19.3% joint vs 19.7% input / 20.7% output.
+  - R1 within-day: 4.0–6.0% joint vs 7.0% / 5.9%.
+  - R3 whole-day: 2.0–3.2% vs 3.4% / 1.5%, inside the bracket.
+- **Reading.** Input and output peaks do not coincide perfectly, so the real joint peak is relatively less extreme than either marginal peak. The marginal input-p99 contrast therefore modestly overstates the joint contrast, by up to about 3 pp, in the positive windows. This is reported, not explored further.
+- **Separate identification is impossible.** As expected, caching and output intensity cannot be identified separately. The c = 0.5 results equal those of c = 0 at twice the output weight, exactly, by construction (`tests/test_joint_capacity.py`).
+
+### §6 Conditional infrastructure economics (algebra only; no throughput, price, power or fleet number is assigned)
+
+**Definitions.** Let Q be a 1%-exceedance joint capacity in index tokens per minute.
+- Real: Q_R.
+- Randomized: Q_d per draw, with mean Q̄.
+- Hypothetical replica: let S be the SLO-qualified sustainable index throughput of one replica of a common hypothetical serving configuration, in index tokens per second. S must be measured for the same index (the same c and r) and the same workload composition.
+
+**Equations.**
+1. **Continuous replica-equivalent capacity:** R = Q / (60 · S). Units: [tokens · min⁻¹] / ([s · min⁻¹] · [tokens · s⁻¹ · replica⁻¹]) = replicas.
+2. **Contrast:** ΔR = (Q_R − Q̄) / (60 · S). Dividing ΔQ by 60 gives index tokens/s; for example, R1 whole-day at c0_r10 gives 14.22M / 60 = 236,985 per second. ΔR is that per-second figure divided by S.
+3. **Annual capacity-proportional cost:** with κ the annual capacity cost per replica (unspecified, $ · replica⁻¹ · yr⁻¹), the illustrative annual cost difference is ΔK = κ · ΔR = κ · (Q_R − Q̄) / (60 · S).
+4. **Relative cost difference:** ΔK / K_R = (Q_R − Q̄) / Q_R, i.e. the reduction already reported. S and κ cancel only under these conditions:
+   - linear capacity-proportional cost;
+   - an identical S for real and randomized workloads (the same configuration and a per-index-unit work content unchanged by re-timing);
+   - continuous (non-integer) capacity.
+   The relative modeled cost contrast is therefore just the capacity contrast. It adds no information about absolute cost.
+
+**What this does not cover, kept distinct:**
+- **Relative continuous workload capacity.** This is what was measured.
+- **Conditional capacity-proportional cost.** This is that contrast under the assumptions above.
+- **Physical integer replicas.** N = ceil(Q/(60 · S)), so ΔN = N_R − mean N_d can differ from ΔR by up to one replica per workload. It is not computed, because S is uncalibrated (Decision C).
+- **Fixed infrastructure costs** (sites, networking, staff, minimum deployment size). These do not scale with Q.
+- **Actual expenditure and energy.** These depend on the historical fleet, utilization, pricing and power. None is observed.
+
+**What would change the absolute outcomes:**
+- integer rounding;
+- nonlinear or stepwise costs (whole nodes, reserved vs on-demand pricing);
+- queueing and latency tails inside the minute;
+- caching (the real c is unknown and may differ by window);
+- hardware- and mix-dependent throughput (S varies with prompt/output composition, which re-timing changes per minute).
+
+**These are not savings.** The counterfactual contrasts are not economically achievable savings. The randomized workloads are counterfactual traffic, not feasible scheduling or demand-management outcomes.
+
+### Validity review
+
+No genuine validity problem was found that undermines an existing conclusion:
+- the inputs were checksum-verified;
+- the marginal statistics reproduce exactly;
+- the joint results agree in sign and ordering with the accepted marginal findings.
+
+Two items are recorded but do not undermine anything:
+- the Step 10A 5%-index wording, corrected above;
+- the "100.000%" rounding, clarified above.
+
+No additional work is proposed.

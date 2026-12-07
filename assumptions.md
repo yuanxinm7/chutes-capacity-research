@@ -269,3 +269,18 @@ Documentation only; no methodology changed. "Approval" records only what earlier
 | Integer fleet | N = smallest n with < 1% of minutes x_t > n (equality not exceedance) = ceil(x_(19959)); zeros included | Exact for the approved order statistic | Methodology |
 | Derived-statistic convergence | Continuous C: unchanged 1% / 0.2% rule; integer N: MCSE ≤ max(0.1 replica, 0.2% of N); resolution flag when \|ΔC\| < 1 replica | Prospective; no automatic draws | Proposal |
 | Calibration decision | **C**: insufficient evidence for credible absolute fleet sizing; no sustainable throughput invented; complete the memo with relative and conditional economics | Minimum evidence to revisit: open-loop, trace-length, cold-cache 8×H200 V3-0324 joint-SLO rate sweep | Decision for review |
+
+## Step 10B relative joint-workload capacity (December 6, 2026)
+
+| Item | Decision / finding | Basis / limitation | Type |
+|---|---|---|---|
+| Calibration | Decision C accepted; no sustainable replica throughput, fleet, dollar or MW figure produced | User acceptance of Step 10A | Recorded decision |
+| Joint index | W_t = (1 − c)I_t + rO_t, c ∈ {0, 0.5}, r ∈ {3, 10, 30}; effective output weights 3, 6, 10, 20, 30, 60; caching and output intensity not separately identified | User approval; illustrative, not measured or benchmark-calibrated | Modeling assumption |
+| Exceedance statistic | Smallest C with #{W_t > C} < αn, zeros included, equality not exceedance: x_(n − ceil(αn) + 1); 14 d: 20140 / 19959 / 19153; 42 d: 60420 / 59876 / 57457 | User specification; corrects the Step 10A x_(ceil(0.95n)) wording | Methodology |
+| Integer rounding | Not applied; continuous index units only | No calibrated replica service rate | Methodology |
+| Inputs | Existing validated real and randomized joint vectors only; 1,400 draw files sha256-verified; Step 9 replicas excluded; R1 matched comparisons on draws 0–99, original 200 kept separately | Steps 3–9 artifacts unchanged | Data scope |
+| Precision | Unchanged B3 criterion per target; failures reported (1%: R2 W3 only; 0.1%: R2 42 d, W1–W3); no draws added | User instruction | Methodology |
+| Robustness rule | Conclusions robust if sign and window/counterfactual ordering are unchanged across the grid; met (two within-hour cells straddle zero; R2 W1 / R4 near-tie swaps) | Prospective rule in Step 10B definitions | Result |
+| Joint vs marginal | Joint reductions usually at or below the smaller marginal reduction (inside the marginal bracket in 39% of cells at 1%); marginal input p99 modestly overstates the joint contrast (≤ ~3 pp) | Same vectors | Finding (descriptive) |
+| Conditional economics | Replica-equivalents R = Q/(60S); ΔK = κΔQ/(60S); relative cost contrast = capacity reduction only under linear costs, common S, continuous capacity | Algebra only; S and κ unspecified | Modeling assumption |
+| Latency interpretation | Missing TTFT = no recorded measurement; busy-minute latency finding conditional on measurement availability; R1/R3 configurations not verified identical; R4 measurement comparability uncertain; joint S0 attainment unavailable from saved histograms | Saved Step 10A count tables; no rescan | Limitation |
