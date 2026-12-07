@@ -34,3 +34,6 @@ outputs/step_7_*/
 
 # Step 8 descriptive mechanism diagnostics (JSON, figures, tables)
 outputs/step_8_*/
+
+# Step 9 temporal-scale rotation runs, prechecks, validation and analysis outputs (empirical; Git-excluded)
+outputs/step_9_*/

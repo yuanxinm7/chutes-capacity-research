@@ -1,0 +1,191 @@
+{
+  "convergence": "src/b3_convergence.py unchanged (stability 1% of real 75->100; MCSE <= 0.2% of real)",
+  "draw_indices": [
+    0,
+    99
+  ],
+  "draws_per_window": 100,
+  "duckdb": {
+    "max_temp_directory_size": "30GB",
+    "memory_limit": "2GB",
+    "threads": 1
+  },
+  "experiments": {
+    "random_minute_replica": {
+      "offsets": "the existing random-minute mapping (whole_day offset plus within_day offset, circular over the window); validation only",
+      "periods": [
+        "full"
+      ],
+      "role": "validation_replica",
+      "transform": "random_minute"
+    },
+    "within_day_circular": {
+      "offsets": "o_a = existing stream 'within_day' Uniform integer {0,...,1439}; each minute 1440d + t moves to 1440d + ((t + o_a) mod 1440); the same o_a in every day",
+      "periods": [
+        "full",
+        "first_half",
+        "second_half"
+      ],
+      "role": "research",
+      "transform": "within_day"
+    },
+    "within_hour_circular": {
+      "offsets": "b_a = o_a mod 60 (Uniform integer {0,...,59}); each minute 60H + u moves to 60H + ((u + b_a) mod 60); the same b_a in every clock hour",
+      "periods": [
+        "full",
+        "first_half",
+        "second_half"
+      ],
+      "role": "research",
+      "transform": "within_hour"
+    }
+  },
+  "gating_contrasts": [
+    "within_hour_circular - within_day_circular (coupled, in-run)",
+    "within_day_circular - saved random_minute (coupled via the within_day stream; saved draws 0-99)"
+  ],
+  "implementation": {
+    "engine_fingerprint_sha256": "38555ba67b64f5d624addcd12c405628083d940a59b13e88382b92095e75938b",
+    "expanded_rotation_fingerprint_sha256": "7fd8bbb44a82593942082b4d1074f41bc300335ed1a197adb387bb71afcfe460",
+    "launcher_sha256": "0020b2c1ce604722773a9f723102e6e46a73e658116283d546ff020cfdafa5f1",
+    "temporal_scale_rotation_sha256": "45b9563c4df7821381f560a9157ab688601eb57467777b6e38bdbefed2cbecb1"
+  },
+  "p99": "ascending order statistic x_(ceil(0.99 * n)), 1-indexed; n includes zero-workload minutes",
+  "reproduce_draws": [
+    0,
+    99
+  ],
+  "rng": "Python random.Random (Mersenne Twister); per-draw named streams seeded from SHA-256(master_seed|draw_index|stream_label) (round-1 _derived_seed); each stream consumed once per account in the window's shared account order; streams used: 'within_day' (both research rotations) and 'whole_day' (replica only); within-hour offset derived as within_day mod 60",
+  "step": "Step 9 temporal-scale sensitivity (approved December 6, 2026)",
+  "window_order": [
+    "r1",
+    "r2_w1",
+    "r2_w2",
+    "r2_w3",
+    "r3",
+    "r4"
+  ],
+  "windows": {
+    "r1": {
+      "account_order_scope": "primary_tier",
+      "end_exclusive": "1970-02-12T00:00:00",
+      "master_seed": 42,
+      "regime_partition": null,
+      "run_dir": "outputs/step_9_temporal_scale/runs/r1_seed42",
+      "saved_account_order_count": 63883,
+      "saved_account_order_sha256": "2e558ae20c20732de4e4c4d8f607d1d60c8e90217471a1861c65a7669e90cb0d",
+      "saved_run": "outputs/step_3_runs/full_100_seed42_20261206",
+      "saved_run_complete_sha256": "bb87171e6847d490fce9ca77cc99f589867a274135338208208a324a80e263f6",
+      "saved_run_identity_sha256": "7b39ba269bd83a310e356f6041e500419976ed4e76fb5085d566a6c56da7e688",
+      "saved_vector_fields": [
+        "request_count",
+        "it_tokens_sum",
+        "ot_tokens_sum"
+      ],
+      "start_inclusive": "1970-01-29T00:00:00"
+    },
+    "r2_w1": {
+      "account_order_scope": "full",
+      "end_exclusive": "1970-04-04T00:00:00",
+      "master_seed": 5201,
+      "regime_partition": [
+        "1970-03-31T00:00:00",
+        "1970-04-01T00:00:00"
+      ],
+      "run_dir": "outputs/step_9_temporal_scale/runs/r2_w1_seed5201",
+      "saved_account_order_count": 130118,
+      "saved_account_order_sha256": "fadb691076380943ebed0a955c457e7d04fa3f98ab6e0495d0d6066aa858f5ba",
+      "saved_run": "outputs/step_5_round2_b3/w1_research_20261206",
+      "saved_run_complete_sha256": "141dd955e922dfe18c0667b1b4707487590ef4053d6889ab1f5cda39776ac637",
+      "saved_run_identity_sha256": "2371dbe012e2bb6b73e000c324612dd8a78701a874b01c8467e241346dc87381",
+      "saved_vector_fields": [
+        "request_count",
+        "it_tokens_sum",
+        "ot_tokens_sum",
+        "offered_request_count",
+        "missing_token_request_count"
+      ],
+      "start_inclusive": "1970-03-21T00:00:00"
+    },
+    "r2_w2": {
+      "account_order_scope": "full",
+      "end_exclusive": "1970-04-18T00:00:00",
+      "master_seed": 5202,
+      "regime_partition": null,
+      "run_dir": "outputs/step_9_temporal_scale/runs/r2_w2_seed5202",
+      "saved_account_order_count": 11470,
+      "saved_account_order_sha256": "6899f6c23eb778b32a4d04a8ca3b7569e70602fa1422a5037fac4a23355b4ef9",
+      "saved_run": "outputs/step_5_round2_b3/w2_research_20261206",
+      "saved_run_complete_sha256": "6e7d922044af082f6a64c1bb584d39fdd2a1e59569078ea9827428a73ac50463",
+      "saved_run_identity_sha256": "ed00189478a9d0c3300d214d7d282823d756c4b4c119bf7ac7c05adbd047b360",
+      "saved_vector_fields": [
+        "request_count",
+        "it_tokens_sum",
+        "ot_tokens_sum",
+        "offered_request_count",
+        "missing_token_request_count"
+      ],
+      "start_inclusive": "1970-04-04T00:00:00"
+    },
+    "r2_w3": {
+      "account_order_scope": "full",
+      "end_exclusive": "1970-05-02T00:00:00",
+      "master_seed": 5203,
+      "regime_partition": null,
+      "run_dir": "outputs/step_9_temporal_scale/runs/r2_w3_seed5203",
+      "saved_account_order_count": 12295,
+      "saved_account_order_sha256": "b07fc85b10add0b7c6467df9fa1f347e452248b2515afecb264a5b05b1acd3ec",
+      "saved_run": "outputs/step_5_round2_b3/w3_research_20261206",
+      "saved_run_complete_sha256": "80201dc2777e3410edbcd8d6015572b22e4d6e44d7d1715d37cfae77607fa020",
+      "saved_run_identity_sha256": "e5b5c01c87c282956b3617ceae335e88ef10bf1414d9988491e2ed2b7f8388bd",
+      "saved_vector_fields": [
+        "request_count",
+        "it_tokens_sum",
+        "ot_tokens_sum",
+        "offered_request_count",
+        "missing_token_request_count"
+      ],
+      "start_inclusive": "1970-04-18T00:00:00"
+    },
+    "r3": {
+      "account_order_scope": "full",
+      "end_exclusive": "1970-07-05T00:00:00",
+      "master_seed": 5301,
+      "regime_partition": null,
+      "run_dir": "outputs/step_9_temporal_scale/runs/r3_seed5301",
+      "saved_account_order_count": 15808,
+      "saved_account_order_sha256": "043ad73db042ae95e2640164e6e480c316d42e0842b7b00e9cdf9331debe17a1",
+      "saved_run": "outputs/step_6_gate_d/randomization/r3_seed5301",
+      "saved_run_complete_sha256": "928b75a21f7bb56bdce354d90a9a07b8a220fb8f14eca6631f931ae0fd8e080d",
+      "saved_run_identity_sha256": "387e9f9e209fdac0b1017aec7a5e2c2a42e74ac6ae4e4aad62eaaf182a0e76d1",
+      "saved_vector_fields": [
+        "request_count",
+        "it_tokens_sum",
+        "ot_tokens_sum",
+        "offered_request_count",
+        "missing_token_request_count"
+      ],
+      "start_inclusive": "1970-06-21T00:00:00"
+    },
+    "r4": {
+      "account_order_scope": "full",
+      "end_exclusive": "1970-10-04T00:00:00",
+      "master_seed": 5401,
+      "regime_partition": null,
+      "run_dir": "outputs/step_9_temporal_scale/runs/r4_seed5401",
+      "saved_account_order_count": 14939,
+      "saved_account_order_sha256": "a21c5a60e9ab9b5393b121c2b4bcf14f0c4b6a70e97bd6282689ad4145c76133",
+      "saved_run": "outputs/step_6_gate_d/randomization/r4_seed5401",
+      "saved_run_complete_sha256": "601fcbd4cf00436b88b8eff93eb909be67279f8f60e2134fa42a4888156d840f",
+      "saved_run_identity_sha256": "b66b79b7d21b9e7d34bcc8609317b025715ce7e282507bff59bdd6410d959cb3",
+      "saved_vector_fields": [
+        "request_count",
+        "it_tokens_sum",
+        "ot_tokens_sum",
+        "offered_request_count",
+        "missing_token_request_count"
+      ],
+      "start_inclusive": "1970-09-20T00:00:00"
+    }
+  }
+}
